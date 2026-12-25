@@ -1,0 +1,195 @@
+@font-face {
+  font-family: "Montserrat";
+  src: url("/fonts/Montserrat-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Montserrat";
+  src: url("/fonts/Montserrat-Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Montserrat";
+  src: url("/fonts/Montserrat-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Montserrat";
+  src: url("/fonts/Montserrat-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root,
+[data-theme="light"] {
+  --paper: #f4efe6;
+  --ink: #2b261f;
+  --accent: #2f5d50;
+  --accent-ink: #f7f3ea;
+  --card: #fffaf3;
+  --muted: #6d6458;
+  --line: #c9bba8;
+  --clay: #8a5a3b;
+  --danger: #8c3a32;
+  --bs-body-font-family: "Montserrat", sans-serif;
+  --bs-body-bg: var(--paper);
+  --bs-body-color: var(--ink);
+  --bs-primary: var(--accent);
+  --bs-primary-rgb: 47, 93, 80;
+  --bs-secondary: var(--clay);
+  --bs-secondary-rgb: 138, 90, 59;
+  --bs-link-color: var(--accent);
+  --bs-link-hover-color: #24483e;
+  --bs-border-color: var(--line);
+  --bs-tertiary-bg: #efe6d8;
+}
+
+[data-theme="dark"] {
+  --paper: #1c1914;
+  --ink: #ede4d6;
+  --accent: #8fbfb0;
+  --accent-ink: #1c1914;
+  --card: #262119;
+  --muted: #b5aa9a;
+  --line: #5a5146;
+  --clay: #c4a484;
+  --danger: #e0a39a;
+  --bs-body-font-family: "Montserrat", sans-serif;
+  --bs-body-bg: var(--paper);
+  --bs-body-color: var(--ink);
+  --bs-primary: var(--accent);
+  --bs-primary-rgb: 143, 191, 176;
+  --bs-secondary: var(--clay);
+  --bs-secondary-rgb: 196, 164, 132;
+  --bs-link-color: var(--accent);
+  --bs-link-hover-color: #b7d8cc;
+  --bs-border-color: var(--line);
+  --bs-tertiary-bg: #332c24;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: "Montserrat", sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+
+.app-header-title {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.theme-toggle {
+  white-space: nowrap;
+  margin: 0;
+  color: var(--ink);
+}
+
+.theme-toggle .form-check-input {
+  cursor: pointer;
+}
+
+.theme-toggle .form-check-label {
+  cursor: pointer;
+}
+
+.btn-primary {
+  --bs-btn-bg: var(--accent);
+  --bs-btn-border-color: var(--accent);
+  --bs-btn-color: var(--accent-ink);
+  --bs-btn-hover-bg: var(--accent);
+  --bs-btn-hover-border-color: var(--accent);
+  --bs-btn-hover-color: var(--accent-ink);
+  --bs-btn-active-bg: var(--accent);
+  --bs-btn-active-border-color: var(--accent);
+  --bs-btn-active-color: var(--accent-ink);
+}
+
+.btn-outline-secondary,
+.btn-secondary {
+  --bs-btn-color: var(--ink);
+  --bs-btn-border-color: var(--line);
+  --bs-btn-hover-bg: var(--card);
+  --bs-btn-hover-border-color: var(--accent);
+  --bs-btn-hover-color: var(--ink);
+}
+
+.btn-link {
+  --bs-btn-color: var(--accent);
+  --bs-btn-hover-color: var(--accent);
+}
+
+.form-control,
+.form-select {
+  background: var(--card);
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.form-control:focus,
+.form-select:focus {
+  background: var(--card);
+  color: var(--ink);
+  border-color: var(--accent);
+  box-shadow: none;
+}
+
+.form-check-input:checked {
+  background-color: var(--accent);
+  border-color: var(--accent);
+}
+
+h1,
+h2,
+h3 {
+  font-weight: 600;
+}
+
+a {
+  color: var(--accent);
+}
+
+.text-danger {
+  color: var(--danger) !important;
+}
+
+.btn-outline-danger {
+  --bs-btn-color: var(--danger);
+  --bs-btn-border-color: var(--danger);
+  --bs-btn-hover-bg: var(--danger);
+  --bs-btn-hover-border-color: var(--danger);
+}
+
+.btn-outline-primary {
+  --bs-btn-color: var(--accent);
+  --bs-btn-border-color: var(--accent);
+  --bs-btn-hover-bg: var(--accent);
+  --bs-btn-hover-border-color: var(--accent);
+  --bs-btn-hover-color: var(--accent-ink);
+}

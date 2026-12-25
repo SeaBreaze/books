@@ -1,0 +1,62 @@
+name: home-library
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: home-library-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: home_library
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: post
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d home_library"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  backend:
+    image: home-library/backend
+    container_name: home-library-backend
+    build:
+      context: ./backend
+    ports:
+      - "3010:3010"
+    environment:
+      PORT: 3010
+      CLIENT_URL: http://localhost:3000
+      DB_NAME: home_library
+      DB_USER: postgres
+      DB_PASSWORD: post
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_SSL: "false"
+      JWT_SECRET: change-me
+      YANDEX_CLIENT_ID: ""
+      YANDEX_CLIENT_SECRET: ""
+      YANDEX_REDIRECT_URI: http://localhost:3010/auth/yandex/callback
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    image: home-library/frontend
+    container_name: home-library-frontend
+    build:
+      context: ./frontend
+    ports:
+      - "3000:3000"
+    environment:
+      HOST: 0.0.0.0
+      REACT_APP_SERVER_URL: http://localhost:3010
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

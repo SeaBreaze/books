@@ -1,0 +1,76 @@
+package app.homelibrary.domain
+
+import app.homelibrary.data.db.BookWorkEntity
+import app.homelibrary.data.db.ReadingRecordEntity
+import app.homelibrary.data.db.ReadingStatus
+
+object ReadingRules {
+    fun isMultiVolumeWork(links: List<BookWorkEntity>, workId: Long): Boolean {
+        return links.count { it.workId == workId && it.volumeNumber != null } > 1 ||
+            links.filter { it.workId == workId }.mapNotNull { it.volumeNumber }.distinct().size > 1
+    }
+
+    fun isAnthology(linksForBook: List<BookWorkEntity>): Boolean = linksForBook.size > 1
+
+    fun workStatus(
+        workId: Long,
+        allLinks: List<BookWorkEntity>,
+        records: List<ReadingRecordEntity>,
+    ): String {
+        val workLinks = allLinks.filter { it.workId == workId }
+        val multiVolume = workLinks.mapNotNull { it.volumeNumber }.distinct().size > 1
+        return if (multiVolume) {
+            val bookIds = workLinks.map { it.bookId }
+            val statuses = bookIds.map { bookId ->
+                records.filter { it.bookId == bookId }.maxByOrNull { it.id }?.status
+                    ?: ReadingStatus.NOT_STARTED
+            }
+            when {
+                statuses.isNotEmpty() && statuses.all { it == ReadingStatus.READ } -> ReadingStatus.READ
+                statuses.any { it == ReadingStatus.READING || it == ReadingStatus.READ } -> ReadingStatus.READING
+                else -> ReadingStatus.NOT_STARTED
+            }
+        } else {
+            records.filter { it.workId == workId }.maxByOrNull { it.id }?.status
+                ?: ReadingStatus.NOT_STARTED
+        }
+    }
+
+    fun bookStatus(
+        bookId: Long,
+        linksForBook: List<BookWorkEntity>,
+        allLinks: List<BookWorkEntity>,
+        records: List<ReadingRecordEntity>,
+    ): String {
+        if (linksForBook.isEmpty()) {
+            return records.filter { it.bookId == bookId }.maxByOrNull { it.id }?.status
+                ?: ReadingStatus.NOT_STARTED
+        }
+        val anthology = isAnthology(linksForBook)
+        val multiVolume = linksForBook.any { link ->
+            allLinks.filter { it.workId == link.workId }.mapNotNull { it.volumeNumber }.distinct().size > 1
+        }
+        return when {
+            anthology -> {
+                val statuses = linksForBook.map { workStatus(it.workId, allLinks, records) }
+                when {
+                    statuses.all { it == ReadingStatus.READ } -> ReadingStatus.READ
+                    statuses.any { it == ReadingStatus.READ || it == ReadingStatus.READING } -> ReadingStatus.READING
+                    else -> ReadingStatus.NOT_STARTED
+                }
+            }
+            multiVolume -> {
+                records.filter { it.bookId == bookId }.maxByOrNull { it.id }?.status
+                    ?: ReadingStatus.NOT_STARTED
+            }
+            else -> workStatus(linksForBook.first().workId, allLinks, records)
+        }
+    }
+
+    fun label(status: String): String = when (status) {
+        ReadingStatus.READ -> "Прочитано"
+        ReadingStatus.READING -> "Читаю"
+        ReadingStatus.ABANDONED -> "Брошено"
+        else -> "Не начато"
+    }
+}
