@@ -3,154 +3,83 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Домашняя библиотека</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
-    <style>
-      :root,
-      [data-theme="light"] {
-        --paper: #f4efe6;
-        --ink: #2b261f;
-        --accent: #2f5d50;
-        --card: #fffaf3;
-        --muted: #6d6458;
-        --line: #c9bba8;
-      }
-      [data-theme="dark"] {
-        --paper: #1c1914;
-        --ink: #ede4d6;
-        --accent: #8fbfb0;
-        --card: #262119;
-        --muted: #b5aa9a;
-        --line: #5a5146;
-      }
-      body {
-        margin: 0;
-        font-family: Montserrat, sans-serif;
-        background: var(--paper);
-        color: var(--ink);
-      }
-      header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        padding: 12px 24px;
-        background: var(--card);
-        border-bottom: 1px solid var(--line);
-      }
-      header strong {
-        font-weight: 600;
-      }
-      button.theme-toggle {
-        font-family: inherit;
-        background: transparent;
-        color: var(--ink);
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        padding: 6px 12px;
-        cursor: pointer;
-      }
-      main {
-        max-width: 640px;
-        margin: 0 auto;
-        padding: 48px 24px;
-      }
-      h1 {
-        font-weight: 600;
-        margin-bottom: 12px;
-      }
-      a {
-        color: var(--accent);
-      }
-    </style>
+    <title>Вход — Домашняя библиотека</title>
+    <link rel="stylesheet" href="/bootstrap.min.css" />
+    <link rel="stylesheet" href="/index.css" />
     <script>
       (function () {
         try {
           var dark = localStorage.getItem("theme") === "dark";
-          document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+          var value = dark ? "dark" : "light";
+          document.documentElement.setAttribute("data-theme", value);
+          document.documentElement.setAttribute("data-bs-theme", value);
         } catch (e) {}
       })();
     </script>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module">
-      import React from "https://esm.sh/react@19.0.0";
-      import { createRoot } from "https://esm.sh/react-dom@19.0.0/client";
-
-      function App() {
-        const [health, setHealth] = React.useState("проверяем сервер…");
-        const [dark, setDark] = React.useState(() => {
-          try {
-            return localStorage.getItem("theme") === "dark";
-          } catch (e) {
-            return false;
-          }
-        });
-
-        React.useEffect(() => {
-          fetch("/health")
-            .then((response) => response.json())
-            .then((data) => setHealth(data.ok ? "сервер отвечает" : "сервер не готов"))
-            .catch(() => setHealth("сервер не ответил"));
-        }, []);
-
-        React.useEffect(() => {
-          const value = dark ? "dark" : "light";
+    <nav class="navbar app-header">
+      <div class="container-fluid d-flex justify-content-between align-items-center">
+        <a class="navbar-brand app-header-title" href="/">Домашняя библиотека</a>
+        <div class="form-check form-switch theme-toggle">
+          <input class="form-check-input" type="checkbox" role="switch" id="theme-switch" />
+          <label class="form-check-label" for="theme-switch" id="theme-label">Светлая тема</label>
+        </div>
+      </div>
+    </nav>
+    <main class="container py-5" style="max-width: 420px">
+      <div class="card app-card">
+        <div class="card-body">
+          <h1 class="mb-4">Вход</h1>
+          <form id="login-form" novalidate>
+            <div class="mb-3">
+              <label class="form-label" for="email">Почта</label>
+              <input class="form-control" id="email" type="email" autocomplete="email" />
+              <div class="invalid-feedback"></div>
+            </div>
+            <div class="mb-3">
+              <label class="form-label" for="password">Пароль</label>
+              <input class="form-control" id="password" type="password" autocomplete="current-password" />
+              <div class="invalid-feedback"></div>
+            </div>
+            <button type="submit" class="btn btn-primary w-100">Войти</button>
+          </form>
+          <div class="mt-3">
+            <button type="button" class="btn btn-outline-secondary w-100">Войти через Яндекс ID</button>
+          </div>
+          <div class="mt-4 text-center">
+            <a class="btn btn-link" href="/register.html">Зарегистрироваться</a>
+          </div>
+          <section class="mt-4 pt-3 border-top">
+            <h2 class="h5 mb-3">Скачать APK</h2>
+            <p class="text-secondary mb-3">Установите приложение на Android и войдите с той же почтой.</p>
+            <a class="btn btn-outline-primary w-100" href="https://github.com/SeaBreaze/books/raw/main/releases/home-library.apk">Скачать APK</a>
+          </section>
+        </div>
+      </div>
+    </main>
+    <script src="/auth.js"></script>
+    <script>
+      (function () {
+        var input = document.getElementById("theme-switch");
+        var label = document.getElementById("theme-label");
+        function apply(dark) {
+          var value = dark ? "dark" : "light";
           document.documentElement.setAttribute("data-theme", value);
-          try {
-            localStorage.setItem("theme", value);
-          } catch (e) {}
-        }, [dark]);
-
-        return React.createElement(
-          React.Fragment,
-          null,
-          React.createElement(
-            "header",
-            null,
-            React.createElement("strong", null, "Домашняя библиотека"),
-            React.createElement(
-              "button",
-              {
-                type: "button",
-                className: "theme-toggle",
-                onClick: () => setDark((value) => !value),
-              },
-              dark ? "Светлая тема" : "Тёмная тема",
-            ),
-          ),
-          React.createElement(
-            "main",
-            null,
-            React.createElement("h1", null, "Домашняя библиотека"),
-            React.createElement(
-              "p",
-              null,
-              "Сервер синхронизации на Node и React. Приложение пишет в локальную копию и отправляет изменения сюда, когда появляется сеть.",
-            ),
-            React.createElement("p", null, `Состояние: ${health}`),
-            React.createElement(
-              "ul",
-              null,
-              React.createElement("li", null, "проверка: /health"),
-              React.createElement("li", null, "синхронизация: /v1/sync"),
-            ),
-            React.createElement(
-              "p",
-              null,
-              "В профиле приложения укажите адрес этого сервера. Для эмулятора Android это http://10.0.2.2:8787.",
-            ),
-          ),
-        );
-      }
-
-      createRoot(document.getElementById("root")).render(React.createElement(App));
+          document.documentElement.setAttribute("data-bs-theme", value);
+          try { localStorage.setItem("theme", value); } catch (e) {}
+          input.checked = dark;
+          label.textContent = dark ? "Тёмная тема" : "Светлая тема";
+        }
+        var dark = false;
+        try { dark = localStorage.getItem("theme") === "dark"; } catch (e) {}
+        apply(dark);
+        input.addEventListener("change", function () { apply(input.checked); });
+        document.getElementById("login-form").addEventListener("submit", function (event) {
+          event.preventDefault();
+          HomeLibraryAuth.validateLogin(event.target);
+        });
+      })();
     </script>
   </body>
 </html>

@@ -43,14 +43,18 @@ import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedButton
@@ -61,8 +65,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,15 +77,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -94,9 +101,13 @@ import app.homelibrary.data.db.AgeRating
 import app.homelibrary.data.db.BookFormat
 import app.homelibrary.data.db.ReadingStatus
 import app.homelibrary.data.db.RestrictionFlag
+import app.homelibrary.data.auth.AuthMode
+import app.homelibrary.data.auth.AuthSession
+import app.homelibrary.data.auth.AuthStore
 import app.homelibrary.data.repo.LibraryRepository
 import app.homelibrary.ui.scan.IsbnCameraPreview
 import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
 import java.io.File
 
 private object Routes {
@@ -160,36 +171,51 @@ fun HomeLibraryRoot(
     Scaffold(
         bottomBar = {
             if (showBar) {
-                NavigationBar {
+                val navColors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ) {
                     NavigationBarItem(
                         selected = route == Routes.Shelf,
                         onClick = { nav.tab(Routes.Shelf) },
                         icon = { Icon(Icons.Outlined.Home, contentDescription = "Полка") },
                         label = { Text("Полка") },
+                        colors = navColors,
                     )
                     NavigationBarItem(
                         selected = route == Routes.Wish,
                         onClick = { nav.tab(Routes.Wish) },
                         icon = { Icon(Icons.Outlined.FavoriteBorder, contentDescription = "Хочу") },
                         label = { Text("Хочу") },
+                        colors = navColors,
                     )
                     NavigationBarItem(
                         selected = route == Routes.Lent,
                         onClick = { nav.tab(Routes.Lent) },
                         icon = { Icon(Icons.Outlined.SwapHoriz, contentDescription = "Отдано") },
                         label = { Text("Отдано") },
+                        colors = navColors,
                     )
                     NavigationBarItem(
                         selected = route == Routes.People,
                         onClick = { nav.tab(Routes.People) },
                         icon = { Icon(Icons.Outlined.People, contentDescription = "Люди") },
                         label = { Text("Люди") },
+                        colors = navColors,
                     )
                     NavigationBarItem(
                         selected = route == Routes.Profile,
                         onClick = { nav.tab(Routes.Profile) },
                         icon = { Icon(Icons.Outlined.Person, contentDescription = "Профиль") },
                         label = { Text("Я") },
+                        colors = navColors,
                     )
                 }
             }
@@ -219,7 +245,7 @@ fun HomeLibraryRoot(
                 PeopleScreen(vm, onPerson = { nav.navigate("person/$it") }, onAdd = { nav.navigate(Routes.AddPerson) })
             }
             composable(Routes.Profile) {
-                ProfileScreen(vm, onLoggedOut = { session = app.homelibrary.data.auth.AuthSession() })
+                ProfileScreen(vm, session, onSession = { session = it })
             }
             composable(Routes.Scan) {
                 ScanScreen(vm, onDraft = { nav.navigate(Routes.Draft) })
@@ -614,6 +640,7 @@ private fun <T> ChoiceMenu(
 private fun ScanScreen(vm: LibraryViewModel, onDraft: () -> Unit) {
     val context = LocalContext.current
     var manual by remember { mutableStateOf("") }
+    var chitaiLink by remember { mutableStateOf("") }
     var hasCamera by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
@@ -626,9 +653,9 @@ private fun ScanScreen(vm: LibraryViewModel, onDraft: () -> Unit) {
     val busy by vm.lookupInProgress.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { if (!hasCamera) launcher.launch(Manifest.permission.CAMERA) }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Box(
-            Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+            Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
             if (hasCamera) {
@@ -636,7 +663,7 @@ private fun ScanScreen(vm: LibraryViewModel, onDraft: () -> Unit) {
                     vm.lookupIsbn(isbn) { ok -> if (ok) onDraft() }
                 }
             } else {
-                Text("Разрешите камеру или введите ISBN вручную")
+                Text("Разрешите камеру или введите ISBN либо ссылку")
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -648,6 +675,17 @@ private fun ScanScreen(vm: LibraryViewModel, onDraft: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             enabled = manual.isNotBlank() && !busy,
         ) { Text("Найти по ISBN") }
+        OutlinedTextField(
+            chitaiLink,
+            { chitaiLink = it },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            label = { Text("Ссылка из Читай-города") },
+        )
+        Button(
+            onClick = { vm.lookupIsbn(chitaiLink) { ok -> if (ok) onDraft() } },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            enabled = chitaiLink.isNotBlank() && !busy,
+        ) { Text("Найти по ссылке") }
     }
 }
 
@@ -689,7 +727,10 @@ private fun DraftScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Cover(current.coverUrl, title, Modifier.size(108.dp, 156.dp))
             Column {
-                Text("ISBN ${current.isbn}", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    if (current.isbn.isBlank()) "ISBN не указан" else "ISBN ${current.isbn}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 Text(title.ifBlank { "Без названия" }, style = MaterialTheme.typography.titleLarge)
                 Text(authors)
             }
@@ -709,7 +750,15 @@ private fun DraftScreen(
         Text("Возрастная маркировка, 436-ФЗ")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AgeRating.ALL.forEach { age ->
-                FilterChip(selected = ageRating == age, onClick = { ageRating = if (ageRating == age) "" else age }, label = { Text(age) })
+                FilterChip(
+                    selected = ageRating == age,
+                    onClick = { ageRating = if (ageRating == age) "" else age },
+                    label = { Text(age) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
+                )
             }
         }
         Text("Ограничения по законодательству РФ")
@@ -804,7 +853,15 @@ private fun BookScreen(
         Text("Возраст и ограничения")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AgeRating.ALL.forEach { age ->
-                FilterChip(selected = ageRating == age, onClick = { ageRating = if (ageRating == age) "" else age }, label = { Text(age) })
+                FilterChip(
+                    selected = ageRating == age,
+                    onClick = { ageRating = if (ageRating == age) "" else age },
+                    label = { Text(age) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
+                )
             }
         }
         RestrictionFlag.ALL.forEach { code ->
@@ -1093,7 +1150,7 @@ private fun SeriesScreen(vm: LibraryViewModel, seriesId: Long, onBook: (Long) ->
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ProfileScreen(vm: LibraryViewModel, onLoggedOut: () -> Unit) {
+private fun ProfileScreen(vm: LibraryViewModel, session: AuthSession, onSession: (AuthSession) -> Unit) {
     val owner by vm.owner.collectAsStateWithLifecycle()
     val atHome by vm.booksAtHome.collectAsStateWithLifecycle()
     val lent by vm.lentItems.collectAsStateWithLifecycle()
@@ -1137,13 +1194,13 @@ private fun ProfileScreen(vm: LibraryViewModel, onLoggedOut: () -> Unit) {
             }
         }
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            SettingsBlock(vm, onLoggedOut)
+            SettingsBlock(vm, session, onSession)
         }
     }
 }
 
 @Composable
-private fun SettingsBlock(vm: LibraryViewModel, onLoggedOut: () -> Unit) {
+private fun SettingsBlock(vm: LibraryViewModel, session: AuthSession, onSession: (AuthSession) -> Unit) {
     val criteria by vm.criteria.collectAsStateWithLifecycle()
     val shops by vm.shops.collectAsStateWithLifecycle()
     val publishers by vm.publisherCatalog.collectAsStateWithLifecycle()
@@ -1180,25 +1237,145 @@ private fun SettingsBlock(vm: LibraryViewModel, onLoggedOut: () -> Unit) {
             }
         }
         val authContext = LocalContext.current
-        val authStore = remember { app.homelibrary.data.auth.AuthStore(authContext) }
-        val authSession = authStore.read()
-        if (authSession.mode == app.homelibrary.data.auth.AuthMode.GUEST) {
+        val authStore = remember { AuthStore(authContext) }
+        val scope = rememberCoroutineScope()
+        var loadingServer by remember { mutableStateOf(false) }
+        var confirmDeleteAccount by remember { mutableStateOf(false) }
+        var confirmWipe by remember { mutableStateOf(false) }
+        var wipePassword by remember { mutableStateOf("") }
+        var actionError by remember { mutableStateOf<String?>(null) }
+        var wiping by remember { mutableStateOf(false) }
+        if (session.mode == AuthMode.GUEST) {
             Text("Вы вошли без регистрации. Данные остаются только на этом устройстве.", style = MaterialTheme.typography.bodySmall)
         }
+        if (loadingServer) {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                Text("Загружаю данные с сервера...")
+            }
+        }
+        actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = {
                 authStore.clear()
                 vm.logout()
-                onLoggedOut()
+                onSession(AuthSession())
             }) { Text("Выйти") }
-            if (authSession.mode == app.homelibrary.data.auth.AuthMode.ACCOUNT) {
-                TextButton(onClick = {
-                    vm.deleteAccount(authSession) {
-                        authStore.clear()
-                        onLoggedOut()
+        }
+        if (session.mode == AuthMode.ACCOUNT) {
+            OutlinedButton(
+                onClick = {
+                    actionError = null
+                    scope.launch {
+                        loadingServer = true
+                        vm.pullFromServer()
+                        loadingServer = false
+                        confirmDeleteAccount = true
                     }
-                }) { Text("Удалить аккаунт") }
-            }
+                },
+                enabled = !loadingServer && !wiping,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Удалить аккаунт") }
+        }
+        OutlinedButton(
+            onClick = {
+                actionError = null
+                wipePassword = ""
+                confirmWipe = true
+            },
+            enabled = !loadingServer && !wiping,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Удалить все данные") }
+        if (confirmDeleteAccount) {
+            AlertDialog(
+                onDismissRequest = { confirmDeleteAccount = false },
+                text = {
+                    Text("Дальнейшее согласие приведёт к удалению ваших данных на сервере. Далее синхронизация будет недоступна. Вы сможете пользоваться только приложением на данном устройстве. Вы уверены, что хотите продолжить?")
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            confirmDeleteAccount = false
+                            vm.deleteAccountKeepLocal(
+                                session,
+                                onDone = {
+                                    authStore.saveGuest(session.serverUrl)
+                                    onSession(AuthSession(mode = AuthMode.GUEST, serverUrl = session.serverUrl))
+                                },
+                                onError = { actionError = it },
+                            )
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ),
+                    ) { Text("Да") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDeleteAccount = false }) { Text("Нет") }
+                },
+            )
+        }
+        if (confirmWipe) {
+            AlertDialog(
+                onDismissRequest = { if (!wiping) confirmWipe = false },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Вы пытаетесь удалить все свои данные: и с сервера, и локальные. После этой операции восстановление будет невозможно. Вы уверены, что хотите продолжить?")
+                        if (session.mode == AuthMode.ACCOUNT) {
+                            OutlinedTextField(
+                                wipePassword,
+                                { wipePassword = it },
+                                label = { Text("Пароль") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = MaterialTheme.colorScheme.error,
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.error,
+                                    focusedLabelColor = MaterialTheme.colorScheme.error,
+                                    unfocusedLabelColor = MaterialTheme.colorScheme.error,
+                                    cursorColor = MaterialTheme.colorScheme.error,
+                                ),
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            wiping = true
+                            actionError = null
+                            vm.wipeAllData(
+                                session,
+                                wipePassword,
+                                onDone = {
+                                    wiping = false
+                                    confirmWipe = false
+                                    authStore.clear()
+                                    onSession(AuthSession())
+                                },
+                                onError = {
+                                    wiping = false
+                                    actionError = it
+                                },
+                            )
+                        },
+                        enabled = !wiping && (session.mode != AuthMode.ACCOUNT || wipePassword.isNotBlank()),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ),
+                    ) { Text("Удалить") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmWipe = false }, enabled = !wiping) { Text("Отмена") }
+                },
+            )
         }
         Text("Параметры оценки", fontWeight = FontWeight.Medium)
         Text("Каждый параметр оценивается от 1 до 5 после прочтения.")
@@ -1305,7 +1482,7 @@ private fun WishScreen(vm: LibraryViewModel, onScan: () -> Unit, onItem: (Long) 
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     item.minPrice?.let { "от $it ₽" } ?: "цена ещё не найдена",
-                                    color = if (item.minPrice != null) Color(0xFF2E7D32) else MaterialTheme.colorScheme.secondary,
+                                    color = if (item.minPrice != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                                 TextButton(onClick = { vm.purchase(item) }) { Text("Куплено") }
@@ -1361,7 +1538,7 @@ private fun WishDetailScreen(vm: LibraryViewModel, itemId: Long) {
                 Text(quote.shopName, fontWeight = FontWeight.Medium)
                 Text(
                     quote.priceRub?.let { "$it ₽" } ?: (quote.note ?: "цена не найдена"),
-                    color = if (cheapest) Color(0xFF2E7D32) else MaterialTheme.colorScheme.onSurface,
+                    color = if (cheapest) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     fontWeight = if (cheapest) FontWeight.Medium else FontWeight.Normal,
                 )
             }

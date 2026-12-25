@@ -84,7 +84,41 @@ class LibraryRepository(
     fun observeLoansForBook(bookId: Long) = db.loanDao().observeForBook(bookId)
     fun observeLoansForPerson(personId: Long) = db.loanDao().observeForPerson(personId)
 
-    suspend fun lookupIsbn(raw: String) = isbnLookup.lookup(raw)
+    suspend fun lookupIsbn(raw: String): Result<app.homelibrary.data.isbn.BookDraft> {
+        ensurePublisherCatalog()
+        return isbnLookup.lookup(raw)
+    }
+
+    suspend fun ensurePublisherCatalog() {
+        app.homelibrary.data.isbn.PublisherSites.ALL.forEach { site ->
+            val existing = db.catalogDao().findPublisherByName(site.name)
+            if (existing == null) {
+                db.catalogDao().insertPublisher(
+                    PublisherEntity(
+                        name = site.name,
+                        websiteUrl = site.websiteUrl,
+                        searchUrlTemplate = site.searchUrlTemplate,
+                    ),
+                )
+            } else if (existing.websiteUrl.isNullOrBlank() || existing.searchUrlTemplate.isNullOrBlank() ||
+                existing.searchUrlTemplate == "https://www.mann-ivanov-ferber.ru/search/?q={query}" ||
+                existing.searchUrlTemplate == "https://azbooka.ru/search/?q={query}"
+            ) {
+                db.catalogDao().updatePublisher(
+                    existing.copy(
+                        websiteUrl = existing.websiteUrl?.ifBlank { null } ?: site.websiteUrl,
+                        searchUrlTemplate = site.searchUrlTemplate,
+                    ),
+                )
+            }
+        }
+    }
+
+    suspend fun wipeLocalData() = withContext(Dispatchers.IO) {
+        db.clearAllTables()
+        LibraryDatabase.seed(db.openHelper.writableDatabase)
+        File(context.filesDir, "covers").deleteRecursively()
+    }
 
     suspend fun worksForBook(bookId: Long) = db.bookDao().worksForBook(bookId)
     suspend fun booksForWork(workId: Long) = db.bookDao().booksForWork(workId)
@@ -290,7 +324,8 @@ class LibraryRepository(
         if (isbn != null) {
             db.bookDao().findByIsbn(isbn)?.let { return it.id }
         }
-        val coverPath = isbn?.let { isbnLookup.saveCoverLocally(it, draft.coverUrl) }
+        val coverKey = isbn ?: draft.title.ifBlank { "cover" }.hashCode().toUInt().toString()
+        val coverPath = isbnLookup.saveCoverLocally(coverKey, draft.coverUrl)
         return db.withTransaction {
             val publisherId = publisherName.takeIf { it.isNotBlank() }?.let { findOrCreatePublisher(it) }
             val bookId = db.bookDao().insert(
@@ -371,7 +406,8 @@ class LibraryRepository(
         note: String?,
     ): Long {
         val isbn = IsbnNormalizer.normalizeToIsbn13(draft.isbn)
-        val coverPath = isbn?.let { isbnLookup.saveCoverLocally(it, draft.coverUrl) }
+        val coverKey = isbn ?: draft.title.ifBlank { "wish" }.hashCode().toUInt().toString()
+        val coverPath = isbnLookup.saveCoverLocally(coverKey, draft.coverUrl)
         return db.withTransaction {
             val publisherId = publisherName.takeIf { it.isNotBlank() }?.let { findOrCreatePublisher(it) }
             val itemId = db.wishlistDao().insert(
@@ -520,7 +556,8 @@ class LibraryRepository(
     private suspend fun findOrCreatePublisher(name: String): Long {
         val trimmed = name.trim()
         db.catalogDao().findPublisherByName(trimmed)?.id?.let { return it }
-        val known = knownPublisher(trimmed)
+        val known = app.homelibrary.data.isbn.PublisherSites.match(trimmed)?.let { it.websiteUrl to it.searchUrlTemplate }
+            ?: knownPublisher(trimmed)
         return db.catalogDao().insertPublisher(
             PublisherEntity(
                 name = trimmed,

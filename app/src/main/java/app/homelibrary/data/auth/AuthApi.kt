@@ -99,6 +99,19 @@ class AuthApi {
         }
     }
 
+    suspend fun wipeAccount(server: String, token: String, password: String) = withContext(Dispatchers.IO) {
+        val payload = JSONObject().put("password", password)
+        val request = Request.Builder()
+            .url(server.trimEnd('/') + "/auth/wipe")
+            .header("Authorization", "Bearer $token")
+            .post(payload.toString().toRequestBody(jsonType))
+            .build()
+        http.newCall(request).execute().use { response ->
+            val body = JSONObject(response.body?.string().orEmpty().ifBlank { "{}" })
+            if (!response.isSuccessful) error(body.optString("message", "Не удалось удалить данные"))
+        }
+    }
+
     private suspend fun post(server: String, path: String, payload: JSONObject, savedServer: String): AuthSession =
         withContext(Dispatchers.IO) {
             val request = Request.Builder()

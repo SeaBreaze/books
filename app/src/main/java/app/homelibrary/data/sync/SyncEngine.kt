@@ -85,6 +85,18 @@ class SyncEngine(
         }
     }
 
+    suspend fun resetAfterLocalWipe() {
+        mutex.withLock {
+            withReconcile {
+                ensureIdentityUnlocked()
+                setSetting(KEY_TOKEN, "")
+                setSetting(KEY_GUEST, "0")
+                setSetting(KEY_DIRTY, "0")
+            }
+            refreshStatus()
+        }
+    }
+
     suspend fun setGuestMode(guest: Boolean) {
         withReconcile { setSetting(KEY_GUEST, if (guest) "1" else "0") }
         refreshStatus()
@@ -1049,14 +1061,16 @@ class SyncEngine(
     }
 
     private suspend fun ensureIdentity() {
-        withReconcile {
-            if (setting(KEY_LIBRARY).isNullOrBlank()) setSetting(KEY_LIBRARY, uuid())
-            if (setting(KEY_DEVICE).isNullOrBlank()) setSetting(KEY_DEVICE, uuid())
-            if (setting(KEY_SERVER) == null) setSetting(KEY_SERVER, "")
-            if (setting(KEY_DIRTY) == null) setSetting(KEY_DIRTY, "1")
-            if (setting(KEY_TOKEN) == null) setSetting(KEY_TOKEN, "")
-            if (setting(KEY_GUEST) == null) setSetting(KEY_GUEST, "0")
-        }
+        withReconcile { ensureIdentityUnlocked() }
+    }
+
+    private suspend fun ensureIdentityUnlocked() {
+        if (setting(KEY_LIBRARY).isNullOrBlank()) setSetting(KEY_LIBRARY, uuid())
+        if (setting(KEY_DEVICE).isNullOrBlank()) setSetting(KEY_DEVICE, uuid())
+        if (setting(KEY_SERVER) == null) setSetting(KEY_SERVER, "")
+        if (setting(KEY_DIRTY) == null) setSetting(KEY_DIRTY, "1")
+        if (setting(KEY_TOKEN) == null) setSetting(KEY_TOKEN, "")
+        if (setting(KEY_GUEST) == null) setSetting(KEY_GUEST, "0")
     }
 
     private suspend fun refreshStatus() {

@@ -4,6 +4,7 @@ import android.content.Context
 import app.homelibrary.data.db.AgeRating
 import app.homelibrary.data.db.LibraryDatabase
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -20,17 +21,26 @@ class IsbnLookupRepository(
         .readTimeout(20, TimeUnit.SECONDS)
         .cookieJar(SimpleCookieJar())
         .build(),
+    private val htmlClient: OkHttpClient = client.newBuilder()
+        .cookieJar(okhttp3.CookieJar.NO_COOKIES)
+        .build(),
+    private val publisherLookup: PublisherLookupRepository = PublisherLookupRepository(htmlClient),
 ) {
-    suspend fun lookup(rawIsbn: String): Result<BookDraft> = withContext(Dispatchers.IO) {
-        val isbn = IsbnNormalizer.normalizeToIsbn13(rawIsbn)
+    suspend fun lookup(raw: String): Result<BookDraft> = withContext(Dispatchers.IO) {
+        if (ChitaiGorodLinkParser.isChitaiUrl(raw)) {
+            return@withContext lookupByChitaiUrl(raw)
+        }
+        val isbn = IsbnNormalizer.normalizeToIsbn13(raw)
             ?: return@withContext Result.failure(IllegalArgumentException("Некорректный ISBN"))
 
         val existingBook = database.bookDao().findByIsbn(isbn)
         val existingWish = database.wishlistDao().findOpenByIsbn(isbn)
 
-        val remote = lookupChitaiGorod(isbn)
-            ?: lookupGoogleBooks(isbn)
-            ?: lookupOpenLibrary(isbn)
+        val remote = enrichFromPublisher(
+            lookupChitaiGorod(isbn)
+                ?: lookupGoogleBooks(isbn)
+                ?: lookupOpenLibrary(isbn),
+        )
 
         if (remote == null && existingBook == null && existingWish == null) {
             return@withContext Result.success(
@@ -50,6 +60,43 @@ class IsbnLookupRepository(
                     ?: existingBook?.title.orEmpty(),
             )
         Result.success(draft)
+    }
+
+    private suspend fun lookupByChitaiUrl(raw: String): Result<BookDraft> {
+        val url = ChitaiGorodLinkParser.normalizeProductUrl(raw)
+            ?: return Result.failure(IllegalArgumentException("Нужна ссылка на книгу из Читай-города"))
+        val html = fetchProductHtml(url)
+            ?: return Result.failure(IllegalStateException("Не удалось открыть страницу Читай-города. Попробуйте ещё раз или введите ISBN"))
+        val parsed = ChitaiGorodLinkParser.parseProductHtml(html)
+            ?: return Result.failure(IllegalStateException("Не удалось прочитать карточку книги"))
+        val isbn = parsed.isbn.takeIf { it.isNotBlank() }
+        val existingBook = isbn?.let { database.bookDao().findByIsbn(it) }
+        val existingWish = isbn?.let { database.wishlistDao().findOpenByIsbn(it) }
+        val remote = enrichFromPublisher(
+            parsed.takeIf { it.title.isNotBlank() }
+                ?: isbn?.let { lookupGoogleBooks(it) ?: lookupOpenLibrary(it) }
+                ?: parsed,
+        ) ?: parsed
+        return Result.success(
+            remote.copy(
+                isbn = isbn ?: remote.isbn,
+                existingBookId = existingBook?.id,
+                existingWishlistId = existingWish?.id,
+                title = remote.title.ifBlank { parsed.title },
+                coverUrl = remote.coverUrl ?: parsed.coverUrl,
+            ),
+        )
+    }
+
+    private suspend fun enrichFromPublisher(base: BookDraft?): BookDraft? {
+        if (base == null) return null
+        val publisherCard = publisherLookup.lookup(
+            isbn = base.isbn.takeIf { it.isNotBlank() },
+            title = base.title,
+            publisherName = base.publisher,
+            catalog = database.catalogDao().allPublishers(),
+        )
+        return BookDraftMerger.merge(base, publisherCard)
     }
 
     suspend fun saveCoverLocally(isbn: String, coverUrl: String?): String? = withContext(Dispatchers.IO) {
@@ -265,6 +312,35 @@ class IsbnLookupRepository(
         client.newCall(request).execute().close()
     }
 
+    private suspend fun fetchProductHtml(url: String): String? {
+        repeat(3) { attempt ->
+            val html = getHtml(url)
+            if (html != null && isProductHtml(html)) return html
+            if (attempt < 2) delay(1200)
+        }
+        return null
+    }
+
+    private fun isProductHtml(html: String): Boolean {
+        if (html.contains("DDoS-Guard", ignoreCase = true) || html.contains("ddos-guard", ignoreCase = true)) {
+            return false
+        }
+        return html.contains("application/ld+json") || html.contains("isbn", ignoreCase = true)
+    }
+
+    private fun getHtml(url: String): String? = runCatching {
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", HTML_USER_AGENT)
+            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            .header("Accept-Language", "ru-RU,ru;q=0.9,en;q=0.8")
+            .build()
+        htmlClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return@runCatching null
+            response.body?.string()
+        }
+    }.getOrNull()
+
     private fun getJson(url: String, chitai: Boolean = false): JSONObject? {
         val builder = Request.Builder()
             .url(url)
@@ -366,6 +442,8 @@ class IsbnLookupRepository(
     companion object {
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 HomeLibrary/1.0"
+        private const val HTML_USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     }
 }
 

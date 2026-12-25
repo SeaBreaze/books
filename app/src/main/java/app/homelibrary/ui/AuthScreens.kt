@@ -22,6 +22,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +37,7 @@ import app.homelibrary.data.auth.AuthApi
 import app.homelibrary.data.auth.AuthMode
 import app.homelibrary.data.auth.AuthSession
 import app.homelibrary.data.auth.AuthStore
+import app.homelibrary.data.auth.LegalDocs
 import kotlinx.coroutines.launch
 
 private enum class AuthPage { LOGIN, REGISTER, CONSENT, PRIVACY }
@@ -63,8 +65,19 @@ fun AuthGate(
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var guestWarning by remember { mutableStateOf(false) }
+    var legalText by remember { mutableStateOf("") }
+    var legalError by remember { mutableStateOf<String?>(null) }
 
-    androidx.compose.runtime.LaunchedEffect(yandexToken) {
+    LaunchedEffect(page) {
+        if (page != AuthPage.CONSENT && page != AuthPage.PRIVACY) return@LaunchedEffect
+        legalText = ""
+        legalError = null
+        val kind = if (page == AuthPage.PRIVACY) "privacy" else "consent"
+        val result = runCatching { LegalDocs.load(context, kind) }
+        result.onSuccess { legalText = it }.onFailure { legalError = "Не удалось загрузить документ" }
+    }
+
+    LaunchedEffect(yandexToken) {
         val token = yandexToken?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
         busy = true
         val result = runCatching { api.me(serverUrl, token) }
@@ -85,18 +98,22 @@ fun AuthGate(
         ThemeModeToggle()
         when (page) {
             AuthPage.CONSENT -> {
-                Text("Согласие на обработку персональных данных", style = MaterialTheme.typography.headlineSmall)
-                Text("Версия от 25 декабря 2026 года. Это отдельный документ.")
-                Text("Оператор получает фамилию, имя, почту, признак открытого или закрытого профиля и отметку о согласии. Цель — регистрация, вход и синхронизация библиотеки.")
-                Text("Согласие действует до удаления аккаунта. Если вам нет 14 лет, согласие даёт законный представитель.")
-                TextButton(onClick = { page = AuthPage.PRIVACY }) { Text("Политика обработки персональных данных") }
-                Button(onClick = { page = AuthPage.REGISTER }) { Text("Назад к регистрации") }
+                LegalMarkdown(
+                    text = legalText,
+                    error = legalError,
+                    onPrivacy = { page = AuthPage.PRIVACY },
+                    onConsent = { page = AuthPage.CONSENT },
+                )
+                Button(onClick = { page = AuthPage.REGISTER }) { Text("Вернуться к регистрации") }
             }
             AuthPage.PRIVACY -> {
-                Text("Политика обработки персональных данных", style = MaterialTheme.typography.headlineSmall)
-                Text("Пароль хранится только как хеш. Данные граждан России должны храниться на сервере в России. Вы можете удалить аккаунт и библиотеку.")
-                Text("Без отдельного согласия регистрация не выполняется. Данные не продаются и не используются для рекламы.")
-                Button(onClick = { page = AuthPage.CONSENT }) { Text("К согласию") }
+                LegalMarkdown(
+                    text = legalText,
+                    error = legalError,
+                    onPrivacy = { page = AuthPage.PRIVACY },
+                    onConsent = { page = AuthPage.CONSENT },
+                )
+                Button(onClick = { page = AuthPage.REGISTER }) { Text("Вернуться к регистрации") }
             }
             AuthPage.LOGIN -> {
                 Text("Вход", style = MaterialTheme.typography.headlineMedium)
@@ -113,6 +130,11 @@ fun AuthGate(
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Button(
                     onClick = {
+                        val problem = validateLogin(email, password)
+                        if (problem != null) {
+                            error = problem
+                            return@Button
+                        }
                         scope.launch {
                             busy = true
                             error = null
@@ -183,10 +205,23 @@ fun AuthGate(
                     Checkbox(checked = consent, onCheckedChange = { consent = it })
                     Text("Даю согласие на обработку персональных данных")
                 }
-                TextButton(onClick = { page = AuthPage.CONSENT }) { Text("Открыть согласие") }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Button(
                     onClick = {
+                        val problem = validateRegister(
+                            firstName,
+                            lastName,
+                            email,
+                            password,
+                            repeat,
+                            ageConfirmed,
+                            consent,
+                            !yandexTicket.isNullOrBlank(),
+                        )
+                        if (problem != null) {
+                            error = problem
+                            return@Button
+                        }
                         scope.launch {
                             busy = true
                             error = null
@@ -208,6 +243,8 @@ fun AuthGate(
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Зарегистрироваться") }
+                TextButton(onClick = { page = AuthPage.CONSENT }) { Text("Согласие на обработку персональных данных") }
+                TextButton(onClick = { page = AuthPage.PRIVACY }) { Text("Политика конфиденциальности") }
                 TextButton(onClick = { page = AuthPage.LOGIN }) { Text("Уже есть аккаунт") }
             }
         }
@@ -229,5 +266,31 @@ fun AuthGate(
                 TextButton(onClick = { guestWarning = false }) { Text("Отмена") }
             },
         )
+    }
+}
+
+@Composable
+private fun LegalMarkdown(
+    text: String,
+    error: String?,
+    onPrivacy: () -> Unit,
+    onConsent: () -> Unit,
+) {
+    when {
+        error != null -> Text(error, color = MaterialTheme.colorScheme.error)
+        text.isBlank() -> Text("Загружаем документ…")
+        else -> text.replace("\r\n", "\n").split("\n").forEach { line ->
+            val trimmed = line.trim()
+            when {
+                trimmed.isEmpty() -> Spacer(Modifier.height(4.dp))
+                trimmed.startsWith("# ") -> Text(trimmed.removePrefix("# "), style = MaterialTheme.typography.headlineSmall)
+                trimmed.startsWith("[") && trimmed.contains("](") -> {
+                    val label = trimmed.substringAfter("[").substringBefore("]")
+                    val href = trimmed.substringAfter("](").substringBefore(")")
+                    TextButton(onClick = { if (href == "privacy") onPrivacy() else onConsent() }) { Text(label) }
+                }
+                else -> Text(trimmed)
+            }
+        }
     }
 }

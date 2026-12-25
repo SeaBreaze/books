@@ -1,62 +1,62 @@
-name: home-library
+version: "3.8"
 
 services:
-  postgres:
+  db:
     image: postgres:16-alpine
-    container_name: home-library-postgres
-    ports:
-      - "5432:5432"
+    container_name: home-library-db
+    restart: always
     environment:
-      POSTGRES_DB: home_library
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: post
+      POSTGRES_DB: home_library
+    ports:
+      - "127.0.0.1:5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d home_library"]
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 10s
       timeout: 5s
       retries: 5
-    restart: unless-stopped
 
   backend:
-    image: home-library/backend
+    build: ./backend
     container_name: home-library-backend
-    build:
-      context: ./backend
-    ports:
-      - "3010:3010"
+    restart: always
     environment:
-      PORT: 3010
-      CLIENT_URL: http://localhost:3000
-      DB_NAME: home_library
+      DATABASE_URL: postgresql://postgres:post@db:5432/home_library
+      DB_HOST: db
+      DB_PORT: 5432
       DB_USER: postgres
       DB_PASSWORD: post
-      DB_HOST: postgres
-      DB_PORT: 5432
+      DB_NAME: home_library
       DB_SSL: "false"
+      PORT: 3010
+      CLIENT_URL: http://localhost:3000
       JWT_SECRET: change-me
       YANDEX_CLIENT_ID: ""
       YANDEX_CLIENT_SECRET: ""
-      YANDEX_REDIRECT_URI: http://localhost:3010/auth/yandex/callback
+      YANDEX_REDIRECT_URI: http://localhost:3000/api/auth/yandex/callback
     depends_on:
-      postgres:
+      db:
         condition: service_healthy
-    restart: unless-stopped
 
   frontend:
-    image: home-library/frontend
+    build: ./frontend
     container_name: home-library-frontend
-    build:
-      context: ./frontend
+    restart: always
+
+  proxy:
+    image: nginx:alpine
+    container_name: home-library-proxy
+    restart: always
     ports:
-      - "3000:3000"
-    environment:
-      HOST: 0.0.0.0
-      REACT_APP_SERVER_URL: http://localhost:3010
+      - "3000:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
       - backend
-    restart: unless-stopped
+      - frontend
 
 volumes:
   postgres_data:

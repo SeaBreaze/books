@@ -110,6 +110,24 @@ exports.remove = async (req, res, next) => {
   }
 };
 
+exports.wipe = async (req, res, next) => {
+  try {
+    const User = req.app.get("User");
+    const user = await User.findByPk(req.user.id);
+    if (!user) return next(ApiError.unauthorizedError());
+    const password = String((req.body && req.body.password) || "");
+    if (!password) return next(ApiError.badRequest("Введите пароль"));
+    const valid = passwordCache.checkPassword(password, user.password_salt, user.password_hash);
+    if (!valid) return next(new ApiError(401, "Неверный пароль"));
+    const syncController = require("./syncController");
+    await User.destroy({ where: { id: user.id } });
+    syncController.dropLibrary(user.id);
+    return res.json({ ok: true });
+  } catch (e) {
+    return next(ApiError.internal("Не удалось удалить данные"));
+  }
+};
+
 exports.yandexStart = (req, res, next) => {
   const clientId = process.env.YANDEX_CLIENT_ID;
   const redirect = process.env.YANDEX_REDIRECT_URI;

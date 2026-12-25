@@ -5,6 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
+import app.homelibrary.data.isbn.PublisherSites
 
 @Database(
     entities = [
@@ -58,12 +59,21 @@ abstract class LibraryDatabase : RoomDatabase() {
                 .addCallback(SeedCallback)
                 .build()
         }
+
+        fun seed(db: SupportSQLiteDatabase) {
+            seedDefaults(db)
+        }
     }
 }
 
 private object SeedCallback : RoomDatabase.Callback() {
     override fun onCreate(db: SupportSQLiteDatabase) {
         super.onCreate(db)
+        seedDefaults(db)
+    }
+}
+
+private fun seedDefaults(db: SupportSQLiteDatabase) {
         countries.forEach { (code, name) ->
             db.execSQL("INSERT INTO countries(code, name) VALUES('$code', '$name')")
         }
@@ -76,9 +86,12 @@ private object SeedCallback : RoomDatabase.Callback() {
         defaultCriteria.forEachIndexed { index, name ->
             db.execSQL("INSERT INTO rating_criteria(name, position) VALUES('$name', $index)")
         }
-        defaultPublishers.forEach { (name, site, search) ->
+        PublisherSites.ALL.forEach { site ->
+            val name = site.name.replace("'", "''")
+            val website = site.websiteUrl.replace("'", "''")
+            val search = site.searchUrlTemplate.replace("'", "''")
             db.execSQL(
-                "INSERT INTO publishers(name, websiteUrl, searchUrlTemplate) VALUES('$name', '$site', '$search')",
+                "INSERT INTO publishers(name, websiteUrl, searchUrlTemplate) VALUES('$name', '$website', '$search')",
             )
         }
         defaultShops.forEachIndexed { index, (name, template) ->
@@ -91,7 +104,6 @@ private object SeedCallback : RoomDatabase.Callback() {
         db.execSQL("INSERT INTO app_settings(key, value) VALUES('autoRefreshPrices', '1')")
         db.execSQL("INSERT INTO app_settings(key, value) VALUES('defaultGrid', '1')")
         db.execSQL("INSERT INTO people(name, bio, isOwner, profileOpen) VALUES('Я', 'Владелец домашней библиотеки', 1, 0)")
-    }
 }
 
 private val countries = listOf(
@@ -152,14 +164,6 @@ private val defaultCriteria = listOf(
     "герои",
     "горячесть",
     "стекло",
-)
-
-private val defaultPublishers = listOf(
-    Triple("АСТ", "https://ast.ru", "https://ast.ru/search/?q={query}"),
-    Triple("Эксмо", "https://eksmo.ru", "https://eksmo.ru/search/?q={query}"),
-    Triple("МИФ", "https://www.mann-ivanov-ferber.ru", "https://www.mann-ivanov-ferber.ru/search/?q={query}"),
-    Triple("Азбука", "https://azbooka.ru", "https://azbooka.ru/search/?q={query}"),
-    Triple("Росмэн", "https://rosman.ru", "https://rosman.ru/search/?q={query}"),
 )
 
 private val defaultShops = listOf(

@@ -91,13 +91,33 @@ body {
 }
 
 .app-header {
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+
+.app-header .container-fluid,
+.app-header.navbar {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 20px;
+}
+
+.app-card {
   background: var(--card);
-  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+
+.navbar-brand,
+.app-header-title {
+  font-weight: 600;
+  color: var(--ink) !important;
+}
+
+.text-secondary {
+  color: var(--muted) !important;
 }
 
 .app-header-title {
@@ -192,4 +212,28 @@ a {
   --bs-btn-hover-bg: var(--accent);
   --bs-btn-hover-border-color: var(--accent);
   --bs-btn-hover-color: var(--accent-ink);
+}
+
+.invalid-feedback {
+  color: var(--danger);
+}
+
+.form-control.is-invalid,
+.form-check-input.is-invalid {
+  border-color: var(--danger);
+}
+
+.auth-legal-links {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.legal-doc h1 {
+  margin-bottom: 1rem;
+}
+
+.legal-doc p,
+.legal-doc li {
+  line-height: 1.55;
 }

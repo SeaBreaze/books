@@ -22,6 +22,9 @@ interface CatalogDao {
     @Query("SELECT * FROM publishers ORDER BY name")
     fun observePublishers(): Flow<List<PublisherEntity>>
 
+    @Query("SELECT * FROM publishers ORDER BY name")
+    suspend fun allPublishers(): List<PublisherEntity>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertCountries(items: List<CountryEntity>)
 

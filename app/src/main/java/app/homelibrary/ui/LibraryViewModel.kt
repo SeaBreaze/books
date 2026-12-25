@@ -284,6 +284,7 @@ class LibraryViewModel(
         viewModelScope.launch {
             repository.setting("defaultGrid")?.let { gridMode.value = it != "0" }
             repository.ensureOwner()
+            repository.ensurePublisherCatalog()
         }
     }
 
@@ -310,7 +311,7 @@ class LibraryViewModel(
                 lookupMessage.value = when {
                     found.existingBookId != null -> "Эта книга уже есть на полке"
                     found.existingWishlistId != null -> "Эта книга уже есть в списке желаний"
-                    found.title.isBlank() -> "ISBN принят. Заполните карточку вручную"
+                    found.title.isBlank() -> "Данные приняты. Заполните карточку вручную"
                     else -> "Проверьте карточку перед сохранением"
                 }
                 onDone(true)
@@ -612,11 +613,44 @@ class LibraryViewModel(
         }
     }
 
-    fun deleteAccount(session: app.homelibrary.data.auth.AuthSession, onDone: () -> Unit) {
+    suspend fun pullFromServer() {
+        syncEngine.syncNow()
+    }
+
+    fun deleteAccountKeepLocal(
+        session: app.homelibrary.data.auth.AuthSession,
+        onDone: () -> Unit,
+        onError: (String) -> Unit,
+    ) {
         viewModelScope.launch {
-            runCatching { app.homelibrary.data.auth.AuthApi().deleteAccount(session.serverUrl, session.token) }
-            syncEngine.setAccessToken("", "")
-            onDone()
+            val result = runCatching {
+                app.homelibrary.data.auth.AuthApi().deleteAccount(session.serverUrl, session.token)
+                syncEngine.setAccessToken("", "")
+                syncEngine.setGuestMode(true)
+            }
+            result.onSuccess { onDone() }
+                .onFailure { onError(it.message ?: "Не удалось удалить аккаунт") }
+        }
+    }
+
+    fun wipeAllData(
+        session: app.homelibrary.data.auth.AuthSession,
+        password: String,
+        onDone: () -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val result = runCatching {
+                if (session.mode == app.homelibrary.data.auth.AuthMode.ACCOUNT) {
+                    if (password.isBlank()) error("Введите пароль")
+                    app.homelibrary.data.auth.AuthApi().wipeAccount(session.serverUrl, session.token, password)
+                }
+                syncEngine.setAccessToken("", "")
+                repository.wipeLocalData()
+                syncEngine.resetAfterLocalWipe()
+            }
+            result.onSuccess { onDone() }
+                .onFailure { onError(it.message ?: "Не удалось удалить данные") }
         }
     }
 

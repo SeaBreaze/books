@@ -12,9 +12,7 @@ const {
 } = process.env;
 
 async function initSequelize() {
-  const sequelize = new Sequelize(DB_NAME, DB_USER, DB_PASSWORD, {
-    host: DB_HOST,
-    port: DB_PORT,
+  const options = {
     dialect: "postgres",
     logging: false,
     define: {
@@ -26,7 +24,14 @@ async function initSequelize() {
       DB_SSL === "true" || DB_SSL === true
         ? { ssl: { rejectUnauthorized: false } }
         : {},
-  });
+  };
+  const sequelize = process.env.DATABASE_URL
+    ? new Sequelize(process.env.DATABASE_URL, options)
+    : new Sequelize(DB_NAME, DB_USER, DB_PASSWORD, {
+        ...options,
+        host: DB_HOST,
+        port: DB_PORT,
+      });
 
   await sequelize.authenticate();
   console.log("Sequelize connected to database", DB_NAME);
