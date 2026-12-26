@@ -10,8 +10,10 @@ object ChitaiGorodLinkParser {
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
     )
 
+    /** Проверяет, что строка является ссылкой на товар Читай-города. */
     fun isChitaiUrl(raw: String): Boolean = normalizeProductUrl(raw) != null
 
+    /** Приводит ссылку Читай-города к каноническому адресу товара. */
     fun normalizeProductUrl(raw: String): String? {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return null
@@ -29,6 +31,7 @@ object ChitaiGorodLinkParser {
         return "https://www.chitai-gorod.ru/product/$slug"
     }
 
+    /** Читает карточку книги из HTML страницы Читай-города. */
     fun parseProductHtml(html: String): BookDraft? {
         val blocks = JSON_LD.findAll(html).map { it.groupValues[1] }.toList()
         for (block in blocks) {
@@ -37,6 +40,7 @@ object ChitaiGorodLinkParser {
         return parseFallback(html)
     }
 
+    /** Читает карточку книги из JSON-LD. */
     private fun parseJsonLd(raw: String): BookDraft? {
         val json = bookObject(raw.trim()) ?: return null
         val isbnRaw = topLevelString(json, "isbn")
@@ -66,6 +70,7 @@ object ChitaiGorodLinkParser {
         )
     }
 
+    /** Читает карточку книги из HTML, если JSON-LD нет. */
     private fun parseFallback(html: String): BookDraft? {
         val isbn = Regex("""ISBN[^0-9]{0,40}([0-9\-Xx]{10,20})""", RegexOption.IGNORE_CASE)
             .find(html)?.groupValues?.get(1)
@@ -87,6 +92,7 @@ object ChitaiGorodLinkParser {
         )
     }
 
+    /** Находит JSON-объект книги на странице. */
     private fun bookObject(json: String): String? {
         if (!json.contains("\"isbn\"") && !json.contains("Book")) return null
         val markers = listOf(
@@ -107,6 +113,7 @@ object ChitaiGorodLinkParser {
         return json.takeIf { it.contains("\"isbn\"") }
     }
 
+    /** Вырезает JSON-объект вокруг найденного фрагмента. */
     private fun extractEnclosingObject(json: String, innerIndex: Int): String? {
         var depth = 0
         var start = -1
@@ -156,6 +163,7 @@ object ChitaiGorodLinkParser {
         return null
     }
 
+    /** Проверяет, экранирован ли символ в JSON. */
     private fun isEscaped(json: String, quoteIndex: Int): Boolean {
         var slashes = 0
         var i = quoteIndex - 1
@@ -166,6 +174,7 @@ object ChitaiGorodLinkParser {
         return slashes % 2 == 1
     }
 
+    /** Читает строковое поле верхнего уровня JSON. */
     private fun topLevelString(obj: String, key: String): String? {
         val raw = topLevelRaw(obj, key) ?: return null
         if (raw.length >= 2 && raw.first() == '"' && raw.last() == '"') {
@@ -174,12 +183,14 @@ object ChitaiGorodLinkParser {
         return raw.ifBlank { null }
     }
 
+    /** Читает числовое поле верхнего уровня JSON. */
     private fun topLevelNumber(obj: String, key: String): Int? {
         val raw = topLevelRaw(obj, key) ?: return null
         val digits = raw.trim().trim('"')
         return digits.toIntOrNull()?.takeIf { it > 0 }
     }
 
+    /** Читает сырое значение поля верхнего уровня JSON. */
     private fun topLevelRaw(obj: String, key: String): String? {
         var i = 0
         var depth = 0
@@ -226,6 +237,7 @@ object ChitaiGorodLinkParser {
         return null
     }
 
+    /** Читает значение JSON с текущей позиции. */
     private fun readJsonValue(obj: String, start: Int): String? {
         if (start >= obj.length) return null
         val first = obj[start]
@@ -271,22 +283,26 @@ object ChitaiGorodLinkParser {
         return obj.substring(start, i).trim().ifBlank { null }
     }
 
+    /** Читает первое строковое поле JSON. */
     private fun firstJsonString(json: String, key: String): String? {
         val match = Regex(""""$key"\s*:\s*"((?:\\.|[^"\\])*)"""").find(json) ?: return null
         return unescape(match.groupValues[1]).ifBlank { null }
     }
 
+    /** Читает первое числовое поле JSON. */
     private fun firstJsonNumber(json: String, key: String): Int? {
         val match = Regex(""""$key"\s*:\s*"?(\d+)""").find(json) ?: return null
         return match.groupValues[1].toIntOrNull()?.takeIf { it > 0 }
     }
 
+    /** Читает имя из вложенного JSON-объекта. */
     private fun nestedName(json: String, key: String): String? {
         val block = Regex(""""$key"\s*:\s*\{(.*?)\}""", setOf(RegexOption.DOT_MATCHES_ALL)).find(json)
             ?: return firstJsonString(json, key)
         return firstJsonString(block.groupValues[1], "name")
     }
 
+    /** Читает список имён из JSON. */
     private fun jsonNames(json: String, key: String): List<String> {
         val array = Regex(""""$key"\s*:\s*\[(.*?)]""", setOf(RegexOption.DOT_MATCHES_ALL)).find(json)
         if (array != null) {
@@ -299,6 +315,7 @@ object ChitaiGorodLinkParser {
         return listOfNotNull(nestedName(json, key))
     }
 
+    /** Читает meta-тег страницы. */
     private fun meta(html: String, property: String): String? {
         val patterns = listOf(
             """<meta[^>]+(?:property|name)=["']$property["'][^>]+content=["']([^"']+)["']""",
@@ -310,6 +327,7 @@ object ChitaiGorodLinkParser {
         return null
     }
 
+    /** Раскодирует HTML-сущности в тексте. */
     private fun unescape(value: String): String {
         return value
             .replace("\\n", "\n")
@@ -321,6 +339,7 @@ object ChitaiGorodLinkParser {
             .trim()
     }
 
+    /** Приводит возрастную маркировку к виду 0+, 6+, 12+, 16+ или 18+. */
     private fun normalizeAge(raw: String?): String? {
         val value = raw?.trim().orEmpty()
         if (value.isBlank()) return null

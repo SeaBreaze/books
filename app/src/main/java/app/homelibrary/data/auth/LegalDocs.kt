@@ -16,6 +16,7 @@ object LegalDocs {
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
 
+    /** Загружает юридический документ с GitHub или из локальной копии. */
     suspend fun load(context: Context, kind: String): String = withContext(Dispatchers.IO) {
         val githubUrl = if (kind == "privacy") PRIVACY_URL else CONSENT_URL
         val remote = runCatching { fetch(githubUrl) }.getOrNull()
@@ -23,6 +24,7 @@ object LegalDocs {
         context.assets.open("docs/$kind.md").bufferedReader().use { it.readText() }
     }
 
+    /** Скачивает текст документа по адресу. */
     private fun fetch(url: String): String {
         val request = Request.Builder().url(url).get().build()
         http.newCall(request).execute().use { response ->

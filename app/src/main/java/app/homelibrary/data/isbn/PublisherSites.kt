@@ -73,6 +73,7 @@ object PublisherSites {
         site("Edit Print", "https://editprint.am", "https://editprint.am/search/?q={query}"),
     )
 
+    /** Находит сайт издательства по названию или псевдониму. */
     fun match(rawName: String?): PublisherSite? {
         val key = normalize(rawName) ?: return null
         ALL.firstOrNull { normalize(it.name) == key }?.let { return it }
@@ -85,6 +86,7 @@ object PublisherSites {
         }
     }
 
+    /** Приводит название издательства к виду для сравнения. */
     fun normalize(raw: String?): String? {
         val value = raw?.lowercase()
             ?.replace('ё', 'е')
@@ -95,6 +97,7 @@ object PublisherSites {
         return value.takeIf { it.isNotBlank() }
     }
 
+    /** Создаёт описание сайта издательства. */
     private fun site(
         name: String,
         website: String,

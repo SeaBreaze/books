@@ -1,0 +1,375 @@
+package app.homelibrary.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.ViewAgenda
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import app.homelibrary.data.db.AgeRating
+import app.homelibrary.data.db.BookFormat
+import app.homelibrary.data.db.ReadingStatus
+import app.homelibrary.data.db.RestrictionFlag
+import app.homelibrary.data.auth.AuthMode
+import app.homelibrary.data.auth.AuthSession
+import app.homelibrary.data.auth.AuthStore
+import app.homelibrary.data.repo.LibraryRepository
+import app.homelibrary.ui.scan.IsbnCameraPreview
+import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
+import java.io.File
+
+/** Общие виджеты карточек, обложек, фильтров и профиля. */
+
+internal data class ActiveFilter(val label: String, val clear: (ShelfFilter) -> ShelfFilter)
+
+@Composable
+internal fun <T> ChoiceRow(
+    options: List<Pair<T?, String>>,
+    selected: T?,
+    onSelect: (T?) -> Unit,
+) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        options.forEachIndexed { index, (value, label) ->
+            SegmentedButton(
+                selected = selected == value,
+                onClick = { onSelect(value) },
+                shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(index, options.size),
+            ) { Text(label) }
+        }
+    }
+}
+
+@Composable
+internal fun <T> MultiChoice(
+    label: String,
+    options: List<Pair<T, String>>,
+    selected: Set<T>,
+    onChange: (Set<T>) -> Unit,
+) {
+    if (options.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        TextButton(onClick = { open = !open }) {
+            Text(if (selected.isEmpty()) "$label: любой" else "$label: ${selected.size}")
+        }
+        if (open) {
+            options.forEach { (value, name) ->
+                Row(
+                    Modifier.fillMaxWidth().clickable {
+                        onChange(if (value in selected) selected - value else selected + value)
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = value in selected,
+                        onCheckedChange = { checked ->
+                            onChange(if (checked) selected + value else selected - value)
+                        },
+                    )
+                    Text(name)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun <T> ChoiceMenu(
+    label: String,
+    anyLabel: String,
+    options: List<Pair<T, String>>,
+    selected: T?,
+    onSelect: (T?) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val current = options.firstOrNull { it.first == selected }?.second ?: anyLabel
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+        OutlinedTextField(
+            value = current,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(text = { Text(anyLabel) }, onClick = { onSelect(null); expanded = false })
+            options.forEach { (value, name) ->
+                DropdownMenuItem(text = { Text(name) }, onClick = { onSelect(value); expanded = false })
+            }
+        }
+    }
+}
+
+/** Показывает кнопки статуса чтения. */
+@Composable
+internal fun StatusButtons(onStatus: (String) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = { onStatus(ReadingStatus.READING) }) { Text("Читаю") }
+        TextButton(onClick = { onStatus(ReadingStatus.READ) }) { Text("Прочитано") }
+        TextButton(onClick = { onStatus(ReadingStatus.NOT_STARTED) }) { Text("Не начато") }
+    }
+}
+
+/** Показывает переключатель настройки с подписью. */
+@Composable
+internal fun SettingToggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = checked, onCheckedChange = onChange)
+        Text(label)
+    }
+}
+
+/** Показывает круг с инициалами человека. */
+@Composable
+internal fun PersonAvatar(name: String, size: androidx.compose.ui.unit.Dp) {
+    val initials = name.split(Regex("\\s+"))
+        .filter { it.isNotBlank() }
+        .take(2)
+        .joinToString("") { it.first().uppercase() }
+        .ifBlank { "?" }
+    Box(
+        Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(initials, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** Показывает шапку профиля со статистикой и кнопкой правки. */
+@Composable
+internal fun ProfileHero(
+    name: String,
+    bio: String?,
+    contact: String?,
+    profileOpen: Boolean,
+    stats: List<Pair<String, String>>,
+    onEdit: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().height(156.dp)) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(108.dp)
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+            Row(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Box(
+                    Modifier
+                        .size(88.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(4.dp),
+                ) {
+                    PersonAvatar(name, 80.dp)
+                }
+                IconButton(
+                    onClick = onEdit,
+                    modifier = Modifier
+                        .padding(bottom = 8.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface),
+                ) {
+                    Icon(
+                        Icons.Outlined.Edit,
+                        contentDescription = "Редактировать",
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Text(name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
+            Text(
+                if (profileOpen) "Открытый профиль" else "Закрытый профиль",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+            bio?.takeIf { it.isNotBlank() }?.let {
+                Spacer(Modifier.height(8.dp))
+                Text(it)
+            }
+            contact?.takeIf { it.isNotBlank() }?.let {
+                Spacer(Modifier.height(4.dp))
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                stats.forEach { (value, label) ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(value, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.titleMedium)
+                        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    }
+                }
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+        )
+    }
+}
+
+/** Показывает карточку книги в сетке или строке. */
+@Composable
+internal fun BookCard(
+    coverUri: String?,
+    title: String,
+    authors: String,
+    meta: String?,
+    onClick: () -> Unit,
+    grid: Boolean = false,
+    footer: (@Composable () -> Unit)? = null,
+) {
+    if (grid) {
+        Column(Modifier.clickable(onClick = onClick)) {
+            Cover(coverUri, title, Modifier.fillMaxWidth().aspectRatio(0.68f))
+            Spacer(Modifier.height(6.dp))
+            Text(title, fontWeight = FontWeight.Medium, maxLines = 2)
+            if (authors.isNotBlank()) Text(authors, style = MaterialTheme.typography.bodySmall)
+            meta?.takeIf { it.isNotBlank() }?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            }
+            footer?.invoke()
+        }
+    } else {
+        Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Cover(coverUri, title, Modifier.size(56.dp, 80.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, fontWeight = FontWeight.Medium)
+                    if (authors.isNotBlank()) {
+                        Text(authors.ifBlank { "Автор не указан" }, style = MaterialTheme.typography.bodySmall)
+                    }
+                    meta?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    }
+                }
+            }
+            footer?.invoke()
+        }
+    }
+}
+
+/** Показывает обложку книги или название, если обложки нет. */
+@Composable
+internal fun Cover(uri: String?, title: String, modifier: Modifier = Modifier) {
+    val model = when {
+        uri.isNullOrBlank() -> null
+        uri.startsWith("http") -> uri
+        else -> File(uri)
+    }
+    Box(
+        modifier.clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.primary),
+        contentAlignment = Alignment.BottomStart,
+    ) {
+        if (model != null) {
+            AsyncImage(model = model, contentDescription = title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        } else {
+            Text(title, color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(8.dp), maxLines = 4)
+        }
+    }
+}

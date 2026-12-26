@@ -5,13 +5,16 @@ import app.homelibrary.data.db.ReadingRecordEntity
 import app.homelibrary.data.db.ReadingStatus
 
 object ReadingRules {
+    /** Проверяет, что произведение состоит из нескольких томов. */
     fun isMultiVolumeWork(links: List<BookWorkEntity>, workId: Long): Boolean {
         return links.count { it.workId == workId && it.volumeNumber != null } > 1 ||
             links.filter { it.workId == workId }.mapNotNull { it.volumeNumber }.distinct().size > 1
     }
 
+    /** Проверяет, что книга является сборником. */
     fun isAnthology(linksForBook: List<BookWorkEntity>): Boolean = linksForBook.size > 1
 
+    /** Считает статус чтения произведения. */
     fun workStatus(
         workId: Long,
         allLinks: List<BookWorkEntity>,
@@ -36,6 +39,7 @@ object ReadingRules {
         }
     }
 
+    /** Считает статус чтения книги. */
     fun bookStatus(
         bookId: Long,
         linksForBook: List<BookWorkEntity>,
@@ -67,6 +71,7 @@ object ReadingRules {
         }
     }
 
+    /** Возвращает подпись статуса или ограничения. */
     fun label(status: String): String = when (status) {
         ReadingStatus.READ -> "Прочитано"
         ReadingStatus.READING -> "Читаю"

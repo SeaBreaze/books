@@ -42,6 +42,7 @@ import kotlinx.coroutines.launch
 
 private enum class AuthPage { LOGIN, REGISTER, CONSENT, PRIVACY }
 
+/** Показывает вход, регистрацию и юридические документы. */
 @Composable
 fun AuthGate(
     store: AuthStore,
@@ -269,6 +270,7 @@ fun AuthGate(
     }
 }
 
+/** Показывает текст согласия или политики построчно. */
 @Composable
 private fun LegalMarkdown(
     text: String,

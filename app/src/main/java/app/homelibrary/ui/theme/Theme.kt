@@ -88,6 +88,7 @@ private val DarkColors = darkColorScheme(
 val LocalDarkTheme = compositionLocalOf { false }
 val LocalSetDarkTheme = compositionLocalOf<(Boolean) -> Unit> { {} }
 
+/** Применяет цветовую схему и типографику приложения. */
 @Composable
 fun HomeLibraryTheme(
     darkTheme: Boolean = false,

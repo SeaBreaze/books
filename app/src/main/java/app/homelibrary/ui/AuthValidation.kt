@@ -2,6 +2,7 @@ package app.homelibrary.ui
 
 private val EMAIL_RE = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
 
+/** Проверяет почту и пароль на форме входа. */
 fun validateLogin(email: String, password: String): String? {
     val mail = email.trim()
     if (mail.isEmpty()) return "Укажите почту"
@@ -10,6 +11,7 @@ fun validateLogin(email: String, password: String): String? {
     return null
 }
 
+/** Проверяет поля регистрации, возраст и согласие. */
 fun validateRegister(
     firstName: String,
     lastName: String,

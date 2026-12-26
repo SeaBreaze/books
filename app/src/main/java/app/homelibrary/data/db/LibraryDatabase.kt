@@ -40,19 +40,23 @@ import app.homelibrary.data.isbn.PublisherSites
     exportSchema = false,
 )
 abstract class LibraryDatabase : RoomDatabase() {
+    /** Открывает доступ к справочникам. */
     abstract fun catalogDao(): CatalogDao
     abstract fun authorDao(): AuthorDao
     abstract fun workDao(): WorkDao
     abstract fun bookDao(): BookDao
+    /** Открывает доступ к сериям. */
     abstract fun seriesDao(): SeriesDao
     abstract fun readingDao(): ReadingDao
     abstract fun wishlistDao(): WishlistDao
     abstract fun peopleDao(): PeopleDao
+    /** Открывает доступ к выдачам. */
     abstract fun loanDao(): LoanDao
     abstract fun reviewDao(): ReviewDao
     abstract fun syncDao(): SyncDao
 
     companion object {
+        /** Открывает локальную базу библиотеки. */
         fun create(context: Context): LibraryDatabase {
             return Room.databaseBuilder(context, LibraryDatabase::class.java, "home_library.db")
                 .fallbackToDestructiveMigration()
@@ -60,6 +64,7 @@ abstract class LibraryDatabase : RoomDatabase() {
                 .build()
         }
 
+        /** Заполняет базу справочниками по умолчанию. */
         fun seed(db: SupportSQLiteDatabase) {
             seedDefaults(db)
         }
@@ -67,12 +72,14 @@ abstract class LibraryDatabase : RoomDatabase() {
 }
 
 private object SeedCallback : RoomDatabase.Callback() {
+    /** Создаёт базу, репозиторий и запускает синхронизацию. */
     override fun onCreate(db: SupportSQLiteDatabase) {
         super.onCreate(db)
         seedDefaults(db)
     }
 }
 
+/** Записывает справочники, магазины и профиль владельца. */
 private fun seedDefaults(db: SupportSQLiteDatabase) {
         countries.forEach { (code, name) ->
             db.execSQL("INSERT INTO countries(code, name) VALUES('$code', '$name')")

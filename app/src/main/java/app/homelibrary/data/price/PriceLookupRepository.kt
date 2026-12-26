@@ -23,6 +23,7 @@ class PriceLookupRepository(
         .followRedirects(true)
         .build(),
 ) {
+    /** Ищет сведения во внешнем источнике. */
     suspend fun lookup(
         isbn: String?,
         title: String,
@@ -43,6 +44,7 @@ class PriceLookupRepository(
         results
     }
 
+    /** Скачивает текст документа по адресу. */
     private fun fetch(shopName: String, url: String): RemotePrice {
         val html = getText(url)
         val price = html?.let(PriceParser::lowestPrice)
@@ -58,6 +60,7 @@ class PriceLookupRepository(
         )
     }
 
+    /** Скачивает текст страницы по адресу. */
     private fun getText(url: String): String? {
         return runCatching {
             val request = Request.Builder()

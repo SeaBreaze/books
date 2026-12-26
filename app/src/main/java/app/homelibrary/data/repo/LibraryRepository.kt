@@ -55,40 +55,70 @@ class LibraryRepository(
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
+    /** Подписывает на список книг полки. */
     fun observeBooks(): Flow<List<BookEntity>> = db.bookDao().observeAll()
+    /** Подписывает на список авторов. */
     fun observeAuthors(): Flow<List<AuthorEntity>> = db.authorDao().observeAll()
+    /** Подписывает на связи книг и произведений. */
     fun observeBookWorks(): Flow<List<BookWorkEntity>> = db.bookDao().observeBookWorks()
+    /** Подписывает на открытые выдачи. */
     fun observeOpenLoans(): Flow<List<LoanEntity>> = db.loanDao().observeOpen()
+    /** Подписывает на все выдачи. */
     fun observeAllLoans(): Flow<List<LoanEntity>> = db.loanDao().observeAll()
+    /** Подписывает на список людей. */
     fun observePeople(): Flow<List<PersonEntity>> = db.peopleDao().observeAll()
+    /** Подписывает на профиль владельца. */
     fun observeOwner(): Flow<PersonEntity?> = db.peopleDao().observeOwner()
+    /** Подписывает на записи чтения. */
     fun observeReading(): Flow<List<ReadingRecordEntity>> = db.readingDao().observeAll()
+    /** Подписывает на открытый список желаний. */
     fun observeWishlist(): Flow<List<WishlistItemEntity>> = db.wishlistDao().observeOpen()
+    /** Подписывает на авторов желаемых книг. */
     fun observeWishlistAuthors(): Flow<List<WishlistAuthorEntity>> = db.wishlistDao().observeAuthors()
+    /** Подписывает на издательства. */
     fun observePublishers(): Flow<List<PublisherEntity>> = db.catalogDao().observePublishers()
+    /** Подписывает на языки. */
     fun observeLanguages(): Flow<List<LanguageEntity>> = db.catalogDao().observeLanguages()
+    /** Подписывает на страны. */
     fun observeCountries(): Flow<List<CountryEntity>> = db.catalogDao().observeCountries()
+    /** Подписывает на жанры. */
     fun observeGenres(): Flow<List<GenreEntity>> = db.catalogDao().observeGenres()
+    /** Подписывает на произведения. */
     fun observeWorks(): Flow<List<WorkEntity>> = db.workDao().observeAll()
+    /** Подписывает на связи произведений и авторов. */
     fun observeWorkAuthors(): Flow<List<WorkAuthorEntity>> = db.workDao().observeAuthors()
+    /** Подписывает на связи произведений и жанров. */
     fun observeWorkGenres(): Flow<List<WorkGenreEntity>> = db.workDao().observeGenres()
+    /** Подписывает на параметры оценки. */
     fun observeCriteria(): Flow<List<RatingCriterionEntity>> = db.reviewDao().observeCriteria()
+    /** Подписывает на серии. */
     fun observeSeries(): Flow<List<SeriesEntity>> = db.seriesDao().observeAll()
+    /** Подписывает на вхождения в серии. */
     fun observeSeriesEntries(): Flow<List<SeriesEntryEntity>> = db.seriesDao().observeEntries()
+    /** Подписывает на магазины. */
     fun observeShops(): Flow<List<ShopEntity>> = db.catalogDao().observeShops()
+    /** Подписывает на настройки приложения. */
     fun observeSettings(): Flow<List<app.homelibrary.data.db.AppSettingEntity>> = db.catalogDao().observeSettings()
+    /** Подписывает на найденные цены. */
     fun observePriceQuotes(): Flow<List<PriceQuoteEntity>> = db.wishlistDao().observeAllQuotes()
+    /** Подписывает на цены одной желаемой книги. */
     fun observeQuotesForItem(itemId: Long): Flow<List<PriceQuoteEntity>> = db.wishlistDao().observeQuotes(itemId)
+    /** Подписывает на одну книгу. */
     fun observeBook(id: Long) = db.bookDao().observeById(id)
+    /** Подписывает на одного человека. */
     fun observePerson(id: Long) = db.peopleDao().observeById(id)
+    /** Подписывает на выдачи одной книги. */
     fun observeLoansForBook(bookId: Long) = db.loanDao().observeForBook(bookId)
+    /** Подписывает на выдачи одного человека. */
     fun observeLoansForPerson(personId: Long) = db.loanDao().observeForPerson(personId)
 
+    /** Ищет книгу по ISBN или ссылке и кладёт результат в черновик. */
     suspend fun lookupIsbn(raw: String): Result<app.homelibrary.data.isbn.BookDraft> {
         ensurePublisherCatalog()
         return isbnLookup.lookup(raw)
     }
 
+    /** Добавляет в базу известные сайты издательств. */
     suspend fun ensurePublisherCatalog() {
         app.homelibrary.data.isbn.PublisherSites.ALL.forEach { site ->
             val existing = db.catalogDao().findPublisherByName(site.name)
@@ -114,84 +144,115 @@ class LibraryRepository(
         }
     }
 
+    /** Стирает локальную базу и сохранённые обложки, затем заполняет справочники. */
     suspend fun wipeLocalData() = withContext(Dispatchers.IO) {
         db.clearAllTables()
         LibraryDatabase.seed(db.openHelper.writableDatabase)
         File(context.filesDir, "covers").deleteRecursively()
     }
 
+    /** Возвращает произведения книги. */
     suspend fun worksForBook(bookId: Long) = db.bookDao().worksForBook(bookId)
+    /** Возвращает связи произведения с книгами. */
     suspend fun booksForWork(workId: Long) = db.bookDao().booksForWork(workId)
+    /** Читает произведение по идентификатору. */
     suspend fun getWork(id: Long) = db.workDao().getById(id)
+    /** Возвращает авторов произведения. */
     suspend fun authorsForWork(workId: Long) = db.workDao().authorsForWork(workId)
+    /** Возвращает жанры произведения. */
     suspend fun genresForWork(workId: Long) = db.workDao().genresForWork(workId)
+    /** Читает автора по идентификатору. */
     suspend fun getAuthor(id: Long) = db.authorDao().getById(id)
+    /** Читает книгу по идентификатору. */
     suspend fun getBook(id: Long) = db.bookDao().getById(id)
+    /** Читает последнюю запись чтения произведения. */
     suspend fun latestWorkReading(workId: Long) = db.readingDao().latestForWork(workId)
+    /** Читает последнюю запись чтения книги. */
     suspend fun latestBookReading(bookId: Long) = db.readingDao().latestForBook(bookId)
+    /** Возвращает вхождения книги в серии. */
     suspend fun seriesEntriesForBook(bookId: Long, workIds: List<Long>) =
         db.seriesDao().entriesForBook(bookId, workIds.ifEmpty { listOf(-1L) })
 
+    /** Читает серию по идентификатору. */
     suspend fun getSeries(id: Long) = db.seriesDao().getById(id)
+    /** Возвращает книги серии. */
     suspend fun seriesEntries(seriesId: Long) = db.seriesDao().entriesForSeries(seriesId)
+    /** Читает жанр по идентификатору. */
     suspend fun getGenre(id: Long) = db.catalogDao().getGenre(id)
+    /** Читает издательство по идентификатору. */
     suspend fun getPublisher(id: Long) = db.catalogDao().getPublisher(id)
+    /** Возвращает оценки произведения. */
     suspend fun ratingsForWork(workId: Long) = db.reviewDao().ratingsForWork(workId)
+    /** Возвращает впечатления о произведении. */
     suspend fun impressionsForWork(workId: Long) = db.reviewDao().impressionsForWork(workId)
+    /** Возвращает цитаты произведения. */
     suspend fun quotesForWork(workId: Long) = db.reviewDao().quotesForWork(workId)
+    /** Возвращает параметры оценки. */
     suspend fun criteria() = db.reviewDao().criteria()
 
+    /** Сохраняет оценку произведения по параметру. */
     suspend fun setRating(workId: Long, criterionId: Long, score: Int) {
         db.reviewDao().upsertRating(
             WorkRatingEntity(workId, criterionId, score.coerceIn(1, 5), updatedAt = System.currentTimeMillis()),
         )
     }
 
+    /** Добавляет впечатление к произведению. */
     suspend fun addImpression(workId: Long, text: String) {
         db.reviewDao().insertImpression(
             ImpressionEntity(workId = workId, text = text.trim(), createdAt = System.currentTimeMillis()),
         )
     }
 
+    /** Изменяет текст впечатления. */
     suspend fun updateImpression(id: Long, text: String) {
         val current = db.reviewDao().impressionById(id) ?: return
         db.reviewDao().updateImpression(current.copy(text = text.trim(), updatedAt = System.currentTimeMillis()))
     }
 
+    /** Удаляет впечатление. */
     suspend fun deleteImpression(id: Long) {
         db.reviewDao().deleteImpression(id)
     }
 
+    /** Добавляет цитату к произведению. */
     suspend fun addQuote(workId: Long, text: String, page: Int?) {
         db.reviewDao().insertQuote(QuoteEntity(workId = workId, text = text.trim(), page = page))
     }
 
+    /** Изменяет цитату. */
     suspend fun updateQuote(id: Long, text: String, page: Int?) {
         val current = db.reviewDao().quoteById(id) ?: return
         db.reviewDao().updateQuote(current.copy(text = text.trim(), page = page, updatedAt = System.currentTimeMillis()))
     }
 
+    /** Удаляет цитату. */
     suspend fun deleteQuote(id: Long) {
         db.reviewDao().deleteQuote(id)
     }
 
+    /** Добавляет параметр оценки. */
     suspend fun addCriterion(name: String) {
         val position = db.reviewDao().criterionCount()
         db.reviewDao().insertCriterion(RatingCriterionEntity(name = name.trim(), position = position))
     }
 
+    /** Переименовывает параметр оценки. */
     suspend fun renameCriterion(item: RatingCriterionEntity, name: String) {
         db.reviewDao().updateCriterion(item.copy(name = name.trim(), updatedAt = System.currentTimeMillis()))
     }
 
+    /** Удаляет параметр оценки. */
     suspend fun deleteCriterion(id: Long) {
         db.reviewDao().deleteCriterion(id)
     }
 
+    /** Собирает превью ссылок из текста. */
     suspend fun previewLinks(text: String): List<LinkPreview> {
         return linkPreview.extractUrls(text).mapNotNull { linkPreview.preview(it) }
     }
 
+    /** Дополняет автора биографией и фото из внешних источников. */
     suspend fun enrichAuthor(authorId: Long): AuthorEntity? {
         val author = db.authorDao().getById(authorId) ?: return null
         if (!author.bio.isNullOrBlank() && !author.photoUri.isNullOrBlank()) return author
@@ -211,6 +272,7 @@ class LibraryRepository(
         return updated
     }
 
+    /** Сохраняет возраст и ограничения книги. */
     suspend fun updateBookLegal(bookId: Long, ageRating: String?, flags: Set<String>, note: String?) {
         val book = db.bookDao().getById(bookId) ?: return
         db.bookDao().update(
@@ -223,6 +285,7 @@ class LibraryRepository(
         )
     }
 
+    /** Сохраняет сайт и шаблон поиска издательства. */
     suspend fun updatePublisherSite(id: Long, websiteUrl: String?, searchUrlTemplate: String?) {
         val publisher = db.catalogDao().getPublisher(id) ?: return
         db.catalogDao().updatePublisher(
@@ -234,6 +297,7 @@ class LibraryRepository(
         )
     }
 
+    /** Добавляет магазин. */
     suspend fun addShop(name: String, template: String) {
         val position = db.catalogDao().shopCount()
         db.catalogDao().insertShop(
@@ -241,28 +305,34 @@ class LibraryRepository(
         )
     }
 
+    /** Включает или выключает магазин. */
     suspend fun setShopEnabled(shop: ShopEntity, enabled: Boolean) {
         db.catalogDao().updateShop(shop.copy(enabled = enabled, updatedAt = System.currentTimeMillis()))
     }
 
+    /** Сохраняет магазин. */
     suspend fun updateShop(shop: ShopEntity, name: String, template: String) {
         db.catalogDao().updateShop(
             shop.copy(name = name.trim(), searchUrlTemplate = template.trim(), updatedAt = System.currentTimeMillis()),
         )
     }
 
+    /** Удаляет магазин. */
     suspend fun deleteShop(id: Long) {
         db.catalogDao().deleteShop(id)
     }
 
+    /** Сохраняет настройку приложения. */
     suspend fun setSetting(key: String, value: String) {
         db.catalogDao().upsertSetting(
             app.homelibrary.data.db.AppSettingEntity(key, value, updatedAt = System.currentTimeMillis()),
         )
     }
 
+    /** Читает настройку приложения. */
     suspend fun setting(key: String): String? = db.catalogDao().setting(key)
 
+    /** Ищет цены желаемой книги и сохраняет их. */
     suspend fun refreshWishlistPrices(itemId: Long) {
         val item = db.wishlistDao().getById(itemId) ?: return
         val publisher = item.publisherId?.let { db.catalogDao().getPublisher(it) }
@@ -284,6 +354,7 @@ class LibraryRepository(
         }
     }
 
+    /** Скачивает фото автора и сохраняет файл на устройстве. */
     private suspend fun saveAuthorPhoto(authorId: Long, url: String): String? = withContext(Dispatchers.IO) {
         runCatching {
             val request = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 HomeLibrary/1.0").build()
@@ -298,11 +369,13 @@ class LibraryRepository(
         }.getOrNull()
     }
 
+    /** Сохраняет число страниц произведения. */
     suspend fun updateWorkPageCount(workId: Long, pageCount: Int?) {
         val work = db.workDao().getById(workId) ?: return
         db.workDao().update(work.copy(pageCount = pageCount, updatedAt = System.currentTimeMillis()))
     }
 
+    /** Создаёт книгу, произведения и связи на полке из черновика. */
     suspend fun saveDraftToShelf(
         draft: BookDraft,
         title: String,
@@ -397,6 +470,7 @@ class LibraryRepository(
         }
     }
 
+    /** Создаёт желаемую книгу из черновика. */
     suspend fun saveDraftToWishlist(
         draft: BookDraft,
         title: String,
@@ -431,6 +505,7 @@ class LibraryRepository(
         }
     }
 
+    /** Отмечает желание купленным и создаёт книгу на полке. */
     suspend fun purchaseWishlistItem(item: WishlistItemEntity, authors: List<AuthorEntity>): Long {
         db.wishlistDao().update(item.copy(isPurchased = true, updatedAt = System.currentTimeMillis()))
         val authorText = authors.joinToString(", ") { author ->
@@ -460,14 +535,17 @@ class LibraryRepository(
         )
     }
 
+    /** Сохраняет статус чтения произведения. */
     suspend fun setWorkReading(workId: Long, status: String) {
         upsertReading(workId = workId, bookId = null, status = status, existing = db.readingDao().latestForWork(workId))
     }
 
+    /** Сохраняет статус чтения книги. */
     suspend fun setBookReading(bookId: Long, status: String) {
         upsertReading(workId = null, bookId = bookId, status = status, existing = db.readingDao().latestForBook(bookId))
     }
 
+    /** Добавляет произведение в существующую книгу. */
     suspend fun addWorkToBook(bookId: Long, title: String, authorsText: String) {
         db.withTransaction {
             val workId = db.workDao().insert(WorkEntity(title = title.trim()))
@@ -481,6 +559,7 @@ class LibraryRepository(
         }
     }
 
+    /** Добавляет человека в библиотеку. */
     suspend fun addPerson(name: String, contact: String?, note: String?, profileOpen: Boolean = false): Long {
         return db.peopleDao().insert(
             PersonEntity(
@@ -493,6 +572,7 @@ class LibraryRepository(
         )
     }
 
+    /** Возвращает профиль владельца и создаёт его, если записи ещё нет. */
     suspend fun ensureOwner(): PersonEntity {
         db.peopleDao().getOwner()?.let { return it }
         val id = db.peopleDao().insert(
@@ -501,10 +581,12 @@ class LibraryRepository(
         return db.peopleDao().getById(id) ?: PersonEntity(id = id, name = "Я", isOwner = true)
     }
 
+    /** Сохраняет карточку человека. */
     suspend fun updatePerson(person: PersonEntity) {
         db.peopleDao().update(person.copy(updatedAt = System.currentTimeMillis()))
     }
 
+    /** Создаёт выдачу книги человеку. */
     suspend fun lendBook(bookId: Long, personId: Long, dueAt: Long?, note: String?) {
         val open = db.loanDao().openForBook(bookId)
         require(open == null) { "Книга уже отдана" }
@@ -519,11 +601,13 @@ class LibraryRepository(
         )
     }
 
+    /** Отмечает возврат книги. */
     suspend fun returnBook(bookId: Long) {
         val open = db.loanDao().openForBook(bookId) ?: return
         db.loanDao().update(open.copy(returnedAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis()))
     }
 
+    /** Создаёт или обновляет запись чтения. */
     private suspend fun upsertReading(
         workId: Long?,
         bookId: Long?,
@@ -553,6 +637,7 @@ class LibraryRepository(
         }
     }
 
+    /** Находит издательство по имени или создаёт новое. */
     private suspend fun findOrCreatePublisher(name: String): Long {
         val trimmed = name.trim()
         db.catalogDao().findPublisherByName(trimmed)?.id?.let { return it }
@@ -567,6 +652,7 @@ class LibraryRepository(
         )
     }
 
+    /** Возвращает сайт известного издательства по названию. */
     private fun knownPublisher(name: String): Pair<String, String>? {
         val key = name.lowercase()
         return when {
@@ -580,12 +666,14 @@ class LibraryRepository(
         }
     }
 
+    /** Находит жанр по имени или создаёт новый. */
     private suspend fun findOrCreateGenre(name: String): Long {
         val trimmed = name.trim()
         return db.catalogDao().findGenreByName(trimmed)?.id
             ?: db.catalogDao().insertGenre(GenreEntity(name = trimmed))
     }
 
+    /** Находит автора по имени или создаёт нового. */
     private suspend fun findOrCreateAuthor(parsed: ParsedPerson): Long {
         db.authorDao().findByName(parsed.lastName, parsed.firstName)?.let { return it.id }
         return db.authorDao().insert(
@@ -597,6 +685,7 @@ class LibraryRepository(
         )
     }
 
+    /** Разбирает строку имён на отдельных людей. */
     private fun parsePeople(text: String): List<ParsedPerson> {
         return text.split(",", ";")
             .map { it.trim() }
@@ -604,6 +693,7 @@ class LibraryRepository(
             .map { parsePerson(it) }
     }
 
+    /** Разбирает одно имя на фамилию, имя и отчество. */
     private fun parsePerson(full: String): ParsedPerson {
         val parts = full.split(Regex("\\s+")).filter { it.isNotBlank() }
         return when (parts.size) {

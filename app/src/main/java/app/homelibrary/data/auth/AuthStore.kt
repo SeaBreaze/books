@@ -17,6 +17,7 @@ data class AuthSession(
 class AuthStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("auth", Context.MODE_PRIVATE)
 
+    /** Читает сохранённую сессию входа. */
     fun read(): AuthSession {
         val mode = when (prefs.getString(KEY_MODE, "none")) {
             "guest" -> AuthMode.GUEST
@@ -34,6 +35,7 @@ class AuthStore(context: Context) {
         )
     }
 
+    /** Сохраняет гостевой вход без синхронизации. */
     fun saveGuest(serverUrl: String) {
         prefs.edit()
             .putString(KEY_MODE, "guest")
@@ -42,6 +44,7 @@ class AuthStore(context: Context) {
             .apply()
     }
 
+    /** Сохраняет сессию аккаунта. */
     fun saveAccount(session: AuthSession) {
         prefs.edit()
             .putString(KEY_MODE, "account")
@@ -54,10 +57,12 @@ class AuthStore(context: Context) {
             .apply()
     }
 
+    /** Сохраняет адрес сервера. */
     fun saveServer(serverUrl: String) {
         prefs.edit().putString(KEY_SERVER, serverUrl).apply()
     }
 
+    /** Удаляет сохранённую сессию входа. */
     fun clear() {
         prefs.edit().clear().apply()
     }

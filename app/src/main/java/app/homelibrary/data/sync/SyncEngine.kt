@@ -53,11 +53,13 @@ class SyncEngine(
     @Volatile
     private var started = false
 
+    /** Запускает слежение за изменениями базы и сетью. */
     fun start() {
         if (started) return
         started = true
         db.invalidationTracker.addObserver(
             object : InvalidationTracker.Observer(SYNCED_TABLES) {
+                /** Помечает библиотеку изменённой после правки отслеживаемых таблиц. */
                 override fun onInvalidated(tables: Set<String>) {
                     if (applyingRemote || reconciling) return
                     scope.launch { markDirtyAndMaybeSync() }
@@ -68,10 +70,12 @@ class SyncEngine(
         connectivity.registerNetworkCallback(
             NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(),
             object : ConnectivityManager.NetworkCallback() {
+                /** Обновляет состояние сети и запускает синхронизацию. */
                 override fun onAvailable(network: Network) {
                     scope.launch { refreshStatus(); syncNow() }
                 }
 
+                /** Обновляет состояние синхронизации после пропажи сети. */
                 override fun onLost(network: Network) {
                     scope.launch { refreshStatus() }
                 }
@@ -85,6 +89,7 @@ class SyncEngine(
         }
     }
 
+    /** Сбрасывает служебные ключи синхронизации после очистки устройства. */
     suspend fun resetAfterLocalWipe() {
         mutex.withLock {
             withReconcile {
@@ -97,11 +102,13 @@ class SyncEngine(
         }
     }
 
+    /** Включает или выключает гостевой режим синхронизации. */
     suspend fun setGuestMode(guest: Boolean) {
         withReconcile { setSetting(KEY_GUEST, if (guest) "1" else "0") }
         refreshStatus()
     }
 
+    /** Сохраняет токен и ключ библиотеки для синхронизации. */
     suspend fun setAccessToken(token: String, userId: String) {
         withReconcile {
             setSetting(KEY_TOKEN, token)
@@ -110,6 +117,7 @@ class SyncEngine(
         refreshStatus()
     }
 
+    /** Сохраняет адрес сервера и запускает синхронизацию. */
     suspend fun setServerUrl(url: String) {
         withReconcile {
             db.catalogDao().upsertSetting(AppSettingEntity(KEY_SERVER, url.trim(), syncId = KEY_SERVER, updatedAt = now()))
@@ -118,6 +126,7 @@ class SyncEngine(
         syncNow()
     }
 
+    /** Отправляет локальные изменения и принимает данные сервера. */
     suspend fun syncNow() {
         mutex.withLock {
             refreshStatus()
@@ -169,6 +178,7 @@ class SyncEngine(
         }
     }
 
+    /** Помечает локальные изменения и пытается синхронизироваться. */
     private suspend fun markDirtyAndMaybeSync() {
         mutex.withLock {
             withReconcile {
@@ -180,6 +190,7 @@ class SyncEngine(
         syncNow()
     }
 
+    /** Отправляет снимок библиотеки и применяет ответ сервера. */
     private suspend fun pushAndPull(server: String) = withContext(Dispatchers.IO) {
         withReconcile { reconcileLocalIndex() }
         val payload = JSONObject()
@@ -200,6 +211,7 @@ class SyncEngine(
         withReconcile { reconcileShadowOnly() }
     }
 
+    /** Собирает локальные записи и удаления для отправки. */
     private suspend fun exportRecords(): JSONArray {
         val array = JSONArray()
         val snapshot = localSnapshot()
@@ -212,6 +224,7 @@ class SyncEngine(
         return array
     }
 
+    /** Собирает текущие записи библиотеки для синхронизации. */
     private suspend fun localSnapshot(): List<SyncRecord> {
         val sync = db.syncDao()
         val genres = sync.genres()
@@ -526,6 +539,7 @@ class SyncEngine(
         return records.filter { it.syncId.isNotBlank() }
     }
 
+    /** Применяет записи сервера к локальной базе. */
     private suspend fun applyRemote(array: JSONArray) {
         val incoming = (0 until array.length()).map { array.getJSONObject(it).toRecord() }
         applyingRemote = true
@@ -545,6 +559,7 @@ class SyncEngine(
         }
     }
 
+    /** Записывает одну удалённую запись в локальную базу. */
     private suspend fun applyUpsert(record: SyncRecord) {
         val sync = db.syncDao()
         val data = record.data
@@ -872,6 +887,7 @@ class SyncEngine(
         sync.deleteTombstone(record.entity, record.syncId)
     }
 
+    /** Удаляет локальную запись, если сервер прислал более новое удаление. */
     private suspend fun applyDelete(record: SyncRecord) {
         val localUpdated = localUpdatedAt(record.entity, record.syncId) ?: return
         if (!SyncMerge.shouldApplyRemote(localUpdated, record)) return
@@ -903,6 +919,7 @@ class SyncEngine(
         db.syncDao().upsertTombstone(SyncTombstoneEntity(record.entity, record.syncId, record.updatedAt))
     }
 
+    /** Читает время локального изменения записи. */
     private suspend fun localUpdatedAt(entity: String, syncId: String): Long? {
         val sync = db.syncDao()
         return when (entity) {
@@ -931,6 +948,7 @@ class SyncEngine(
         }
     }
 
+    /** Назначает syncId и отмечает удаления по сравнению с прошлым снимком. */
     private suspend fun reconcileLocalIndex() {
         assignMissingSyncIds()
         val current = currentSyncIds()
@@ -946,6 +964,7 @@ class SyncEngine(
         }
     }
 
+    /** Обновляет снимок идентификаторов после синхронизации. */
     private suspend fun reconcileShadowOnly() {
         db.syncDao().clearShadow()
         currentSyncIds().forEach { (entity, syncId) ->
@@ -953,6 +972,7 @@ class SyncEngine(
         }
     }
 
+    /** Собирает текущие пары сущности и syncId. */
     private suspend fun currentSyncIds(): List<Pair<String, String>> {
         val sync = db.syncDao()
         return buildList {
@@ -980,6 +1000,7 @@ class SyncEngine(
         }.filter { it.second.isNotBlank() }
     }
 
+    /** Назначает syncId записям, у которых его ещё нет. */
     private suspend fun assignMissingSyncIds() {
         val nowStamp = now()
         val sync = db.syncDao()
@@ -1051,6 +1072,7 @@ class SyncEngine(
         }
     }
 
+    /** Выполняет служебную правку индекса без запуска синхронизации. */
     private suspend fun withReconcile(block: suspend () -> Unit) {
         reconciling = true
         try {
@@ -1060,10 +1082,12 @@ class SyncEngine(
         }
     }
 
+    /** Создаёт ключ библиотеки и устройства, если их ещё нет. */
     private suspend fun ensureIdentity() {
         withReconcile { ensureIdentityUnlocked() }
     }
 
+    /** Записывает ключи синхронизации без повторной блокировки. */
     private suspend fun ensureIdentityUnlocked() {
         if (setting(KEY_LIBRARY).isNullOrBlank()) setSetting(KEY_LIBRARY, uuid())
         if (setting(KEY_DEVICE).isNullOrBlank()) setSetting(KEY_DEVICE, uuid())
@@ -1073,6 +1097,7 @@ class SyncEngine(
         if (setting(KEY_GUEST) == null) setSetting(KEY_GUEST, "0")
     }
 
+    /** Обновляет текст состояния синхронизации. */
     private suspend fun refreshStatus() {
         val server = setting(KEY_SERVER).orEmpty()
         val dirty = isDirty()
@@ -1098,6 +1123,7 @@ class SyncEngine(
         )
     }
 
+    /** Проверяет, есть ли сеть. */
     private fun isOnline(): Boolean {
         val connectivity = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val network = connectivity.activeNetwork ?: return false
@@ -1105,18 +1131,23 @@ class SyncEngine(
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
+    /** Проверяет, есть ли неотправленные изменения. */
     private suspend fun isDirty(): Boolean = setting(KEY_DIRTY) != "0"
 
+    /** Читает настройку приложения. */
     private suspend fun setting(key: String): String? = db.catalogDao().setting(key)
 
+    /** Сохраняет настройку приложения. */
     private suspend fun setSetting(key: String, value: String) {
         db.catalogDao().upsertSetting(AppSettingEntity(key, value, syncId = key, updatedAt = now()))
     }
 
+    /** Возвращает текущее время в миллисекундах. */
     private fun now() = System.currentTimeMillis()
 
     private fun uuid() = UUID.randomUUID().toString()
 
+    /** Возвращает время изменения или запасное значение. */
     private fun stamp(updatedAt: Long, fallback: Long = now()) = if (updatedAt > 0L) updatedAt else fallback
 
     companion object {
@@ -1144,6 +1175,7 @@ class SyncEngine(
     }
 }
 
+/** Превращает запись синхронизации в JSON. */
 private fun SyncRecord.toJson(): JSONObject {
     val dataJson = JSONObject()
     data.forEach { (key, value) -> dataJson.put(key, value ?: JSONObject.NULL) }
@@ -1155,6 +1187,7 @@ private fun SyncRecord.toJson(): JSONObject {
         .put("data", dataJson)
 }
 
+/** Читает запись синхронизации из JSON. */
 private fun JSONObject.toRecord(): SyncRecord {
     val dataJson = optJSONObject("data") ?: JSONObject()
     val data = mutableMapOf<String, Any?>()
@@ -1170,12 +1203,14 @@ private fun JSONObject.toRecord(): SyncRecord {
     )
 }
 
+/** Читает строковое поле записи. */
 private fun Map<String, Any?>.str(key: String): String? {
     val value = this[key] ?: return null
     val text = value.toString()
     return text.takeIf { it.isNotBlank() && it != "null" }
 }
 
+/** Читает целое поле записи. */
 private fun Map<String, Any?>.int(key: String): Int? {
     val value = this[key] ?: return null
     return when (value) {
@@ -1184,6 +1219,7 @@ private fun Map<String, Any?>.int(key: String): Int? {
     }
 }
 
+/** Читает длинное целое поле записи. */
 private fun Map<String, Any?>.long(key: String): Long? {
     val value = this[key] ?: return null
     return when (value) {
@@ -1192,6 +1228,7 @@ private fun Map<String, Any?>.long(key: String): Long? {
     }
 }
 
+/** Читает логическое поле записи. */
 private fun Map<String, Any?>.bool(key: String, default: Boolean = false): Boolean {
     val value = this[key] ?: return default
     return when (value) {

@@ -19,6 +19,7 @@ class HomeLibraryApp : Application() {
     lateinit var syncEngine: SyncEngine
         private set
 
+    /** Создаёт базу, репозиторий и запускает синхронизацию. */
     override fun onCreate() {
         super.onCreate()
         database = LibraryDatabase.create(this)

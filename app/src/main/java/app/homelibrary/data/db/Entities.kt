@@ -453,6 +453,7 @@ object RestrictionFlag {
 
     val ALL = listOf(PROFANITY, FOREIGN_AGENT, DRUGS, ADULT_INFO, EXTREMIST)
 
+    /** Возвращает подпись статуса или ограничения. */
     fun label(code: String): String = when (code) {
         PROFANITY -> "содержит нецензурную брань"
         FOREIGN_AGENT -> "материал произведён иностранным агентом"
@@ -462,9 +463,11 @@ object RestrictionFlag {
         else -> code
     }
 
+    /** Разбирает сохранённую строку ограничений или карточку книги. */
     fun parse(raw: String?): Set<String> =
         raw.orEmpty().split(',').map { it.trim() }.filter { it.isNotBlank() }.toSet()
 
+    /** Собирает выбранные ограничения в строку для хранения. */
     fun join(flags: Set<String>): String? =
         flags.filter { it in ALL }.sorted().joinToString(",").ifBlank { null }
 }
