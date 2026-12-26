@@ -36,6 +36,8 @@ import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.QrCodeScanner
@@ -131,6 +133,7 @@ internal fun <T> ChoiceRow(
     }
 }
 
+/** Показывает раскрывающийся список фильтра с выбором нескольких значений. */
 @Composable
 internal fun <T> MultiChoice(
     label: String,
@@ -140,12 +143,38 @@ internal fun <T> MultiChoice(
 ) {
     if (options.isEmpty()) return
     var open by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val visible = options.filter { matchesFilterQuery(it.second, query) }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        TextButton(onClick = { open = !open }) {
-            Text(if (selected.isEmpty()) "$label: любой" else "$label: ${selected.size}")
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .clickable { open = !open }
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (selected.isEmpty()) "$label: любой" else "$label: ${selected.size}",
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                contentDescription = if (open) "Список раскрыт" else "Список свернут",
+            )
         }
         if (open) {
-            options.forEach { (value, name) ->
+            if (options.size > 10) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text("Поиск") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                )
+            }
+            visible.forEach { (value, name) ->
                 Row(
                     Modifier.fillMaxWidth().clickable {
                         onChange(if (value in selected) selected - value else selected + value)
@@ -163,6 +192,12 @@ internal fun <T> MultiChoice(
             }
         }
     }
+}
+
+/** Проверяет, подходит ли название пункта списка под строку поиска. */
+internal fun matchesFilterQuery(name: String, query: String): Boolean {
+    val needle = query.trim()
+    return needle.isEmpty() || name.contains(needle, ignoreCase = true)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

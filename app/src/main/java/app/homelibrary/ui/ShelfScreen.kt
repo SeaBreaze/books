@@ -6,8 +6,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -36,6 +38,8 @@ import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.QrCodeScanner
@@ -82,8 +86,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -160,21 +168,12 @@ internal fun ShelfScreen(
             }
         }
         if (activeLabels.isNotEmpty()) {
-            Row(
-                Modifier
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                activeLabels.forEach { chip ->
-                    InputChip(
-                        selected = true,
-                        onClick = { vm.setFilter(chip.clear(filter)) },
-                        label = { Text(chip.label) },
-                    )
-                }
-                TextButton(onClick = { vm.setFilter(ShelfFilter()) }) { Text("Сбросить") }
-            }
+            ActiveFilterBar(
+                labels = activeLabels,
+                filter = filter,
+                onClear = vm::setFilter,
+                onReset = { vm.setFilter(ShelfFilter()) },
+            )
         }
         if (filtersOpen) {
             ShelfFilterSheet(
@@ -233,6 +232,105 @@ internal fun ShelfScreen(
                 }
             }
         }
+    }
+}
+
+/** Показывает активные фильтры полки с переносом по ширине экрана. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ActiveFilterBar(
+    labels: List<ActiveFilter>,
+    filter: ShelfFilter,
+    onClear: (ShelfFilter) -> Unit,
+    onReset: () -> Unit,
+) {
+    var expanded by remember(labels.map { it.label }) { mutableStateOf(false) }
+    var fullHeight by remember { mutableStateOf(0) }
+    var chipHeight by remember { mutableStateOf(0) }
+    val density = LocalDensity.current
+    val spacingPx = with(density) { 8.dp.roundToPx() }
+    val twoRowsPx = if (chipHeight > 0) chipHeight * 2 + spacingPx else Int.MAX_VALUE
+    val overflows = fullHeight > twoRowsPx + 1
+    val collapsed = overflows && !expanded
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .then(
+                    if (collapsed) {
+                        Modifier.height(with(density) { twoRowsPx.toDp() }).clipToBounds()
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
+            ActiveFilterFlow(
+                labels = labels,
+                filter = filter,
+                onClear = onClear,
+                onReset = onReset,
+                onChipHeight = { chipHeight = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .wrapContentHeight(align = Alignment.Top, unbounded = true)
+                    .onSizeChanged { fullHeight = it.height },
+            )
+            if (collapsed) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(with(density) { chipHeight.toDp() })
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.background.copy(alpha = 0f),
+                                    MaterialTheme.colorScheme.background,
+                                ),
+                            ),
+                        ),
+                )
+                IconButton(
+                    onClick = { expanded = true },
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                ) {
+                    Icon(Icons.Outlined.ExpandMore, contentDescription = "Развернуть фильтры")
+                }
+            }
+        }
+        if (overflows && expanded) {
+            IconButton(onClick = { expanded = false }) {
+                Icon(Icons.Outlined.ExpandLess, contentDescription = "Свернуть фильтры")
+            }
+        }
+    }
+}
+
+/** Рисует активные фильтры и кнопку сброса с переносом на следующую строку. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ActiveFilterFlow(
+    labels: List<ActiveFilter>,
+    filter: ShelfFilter,
+    onClear: (ShelfFilter) -> Unit,
+    onReset: () -> Unit,
+    onChipHeight: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        labels.forEach { chip ->
+            InputChip(
+                selected = true,
+                onClick = { onClear(chip.clear(filter)) },
+                label = { Text(chip.label) },
+                modifier = Modifier.onSizeChanged { onChipHeight(it.height) },
+            )
+        }
+        TextButton(onClick = onReset) { Text("Сбросить") }
     }
 }
 
