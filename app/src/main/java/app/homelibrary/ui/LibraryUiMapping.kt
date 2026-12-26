@@ -18,6 +18,7 @@ import app.homelibrary.data.db.WishlistItemEntity
 import app.homelibrary.data.db.WorkAuthorEntity
 import app.homelibrary.data.db.WorkEntity
 import app.homelibrary.data.db.WorkGenreEntity
+import app.homelibrary.domain.RatingRules
 import app.homelibrary.data.repo.LibraryRepository
 import app.homelibrary.domain.ReadingRules
 
@@ -293,12 +294,18 @@ private suspend fun loadWorkUi(
         languageCode = work.languageCode ?: book.languageCode,
         annotation = work.annotation,
         genres = genreNames,
-        ratings = criteria.map { criterion ->
-            RatingUi(
-                criterionId = criterion.id,
-                name = criterion.name,
-                score = ratings.firstOrNull { it.criterionId == criterion.id }?.score,
-            )
+        ratings = criteria.mapNotNull { criterion ->
+            val score = ratings.firstOrNull { it.criterionId == criterion.id }?.score
+            if (!RatingRules.visible(criterion.hidden, criterion.hideForNew, score)) {
+                null
+            } else {
+                RatingUi(
+                    criterionId = criterion.id,
+                    name = criterion.name,
+                    score = score,
+                    icon = criterion.icon,
+                )
+            }
         },
         impressions = impressions,
         quotes = repository.quotesForWork(work.id),

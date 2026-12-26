@@ -200,6 +200,10 @@ interface BookDao {
     @Query("SELECT * FROM books ORDER BY title")
     fun observeAll(): Flow<List<BookEntity>>
 
+    /** Подписывает на уже указанные места хранения книг. */
+    @Query("SELECT DISTINCT location FROM books WHERE location IS NOT NULL AND TRIM(location) != '' ORDER BY location")
+    fun observeLocations(): Flow<List<String>>
+
     /** Подписывает на одну запись по идентификатору. */
     @Query("SELECT * FROM books WHERE id = :id")
     fun observeById(id: Long): Flow<BookEntity?>
@@ -417,6 +421,14 @@ interface ReviewDao {
     /** Возвращает параметры оценки. */
     @Query("SELECT * FROM rating_criteria ORDER BY position, id")
     suspend fun criteria(): List<RatingCriterionEntity>
+
+    /** Читает параметр оценки по идентификатору. */
+    @Query("SELECT * FROM rating_criteria WHERE id = :id")
+    suspend fun criterion(id: Long): RatingCriterionEntity?
+
+    /** Считает оценки, поставленные по параметру. */
+    @Query("SELECT COUNT(*) FROM work_ratings WHERE criterionId = :criterionId")
+    suspend fun ratingCount(criterionId: Long): Int
 
     /** Добавляет параметр оценки. */
     @Insert

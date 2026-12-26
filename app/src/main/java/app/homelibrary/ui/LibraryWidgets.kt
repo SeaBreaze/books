@@ -204,6 +204,34 @@ internal fun StatusButtons(onStatus: (String) -> Unit) {
     }
 }
 
+/** Показывает место хранения как выпадающий список с возможностью ввести новое. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun LocationMenu(value: String, locations: List<String>, onChange: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onChange,
+            label = { Text("Место на полке") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryEditable).fillMaxWidth(),
+            singleLine = true,
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            locations.forEach { place ->
+                DropdownMenuItem(
+                    text = { Text(place) },
+                    onClick = {
+                        onChange(place)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+
 /** Показывает переключатель настройки с подписью. */
 @Composable
 internal fun SettingToggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {

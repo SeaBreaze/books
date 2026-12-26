@@ -11,7 +11,7 @@ data class AuthSession(
     val firstName: String = "",
     val lastName: String = "",
     val userId: String = "",
-    val serverUrl: String = "http://10.0.2.2:3000/api",
+    val serverUrl: String = AppServer.URL,
 )
 
 class AuthStore(context: Context) {
@@ -31,7 +31,7 @@ class AuthStore(context: Context) {
             firstName = prefs.getString(KEY_FIRST, "").orEmpty(),
             lastName = prefs.getString(KEY_LAST, "").orEmpty(),
             userId = prefs.getString(KEY_USER, "").orEmpty(),
-            serverUrl = prefs.getString(KEY_SERVER, "http://10.0.2.2:3000/api").orEmpty().ifBlank { "http://10.0.2.2:3000/api" },
+            serverUrl = AppServer.URL,
         )
     }
 

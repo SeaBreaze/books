@@ -57,6 +57,8 @@ class LibraryRepository(
         .build()
     /** Подписывает на список книг полки. */
     fun observeBooks(): Flow<List<BookEntity>> = db.bookDao().observeAll()
+    /** Подписывает на места хранения книг. */
+    fun observeLocations(): Flow<List<String>> = db.bookDao().observeLocations()
     /** Подписывает на список авторов. */
     fun observeAuthors(): Flow<List<AuthorEntity>> = db.authorDao().observeAll()
     /** Подписывает на связи книг и произведений. */
@@ -231,10 +233,10 @@ class LibraryRepository(
         db.reviewDao().deleteQuote(id)
     }
 
-    /** Добавляет параметр оценки. */
+    /** Добавляет параметр оценки со звездой по умолчанию. */
     suspend fun addCriterion(name: String) {
         val position = db.reviewDao().criterionCount()
-        db.reviewDao().insertCriterion(RatingCriterionEntity(name = name.trim(), position = position))
+        db.reviewDao().insertCriterion(RatingCriterionEntity(name = name.trim(), position = position, icon = "star"))
     }
 
     /** Переименовывает параметр оценки. */
@@ -242,9 +244,30 @@ class LibraryRepository(
         db.reviewDao().updateCriterion(item.copy(name = name.trim(), updatedAt = System.currentTimeMillis()))
     }
 
-    /** Удаляет параметр оценки. */
-    suspend fun deleteCriterion(id: Long) {
+    /** Сохраняет пиктограмму параметра оценки. */
+    suspend fun updateCriterionIcon(item: RatingCriterionEntity, icon: String) {
+        db.reviewDao().updateCriterion(item.copy(icon = icon.ifBlank { "star" }, updatedAt = System.currentTimeMillis()))
+    }
+
+    /** Скрывает параметр у книг, где оценка ещё не поставлена. */
+    suspend fun setCriterionHideForNew(item: RatingCriterionEntity, hideForNew: Boolean) {
+        db.reviewDao().updateCriterion(item.copy(hideForNew = hideForNew, updatedAt = System.currentTimeMillis()))
+    }
+
+    /** Скрывает параметр у всех книг. */
+    suspend fun setCriterionHidden(item: RatingCriterionEntity, hidden: Boolean) {
+        db.reviewDao().updateCriterion(item.copy(hidden = hidden, updatedAt = System.currentTimeMillis()))
+    }
+
+    /** Проверяет, есть ли у параметра уже поставленные оценки. */
+    suspend fun criterionHasRatings(id: Long): Boolean = db.reviewDao().ratingCount(id) > 0
+
+    /** Удаляет пользовательский параметр оценки вместе с его значениями. */
+    suspend fun deleteCriterion(id: Long): Boolean {
+        val item = db.reviewDao().criterion(id) ?: return false
+        if (item.builtIn) return false
         db.reviewDao().deleteCriterion(id)
+        return true
     }
 
     /** Собирает превью ссылок из текста. */
@@ -270,6 +293,12 @@ class LibraryRepository(
         )
         db.authorDao().update(updated.copy(updatedAt = System.currentTimeMillis()))
         return updated
+    }
+
+    /** Сохраняет место хранения книги. */
+    suspend fun updateBookLocation(bookId: Long, location: String?) {
+        val book = db.bookDao().getById(bookId) ?: return
+        db.bookDao().update(book.copy(location = location?.ifBlank { null }, updatedAt = System.currentTimeMillis()))
     }
 
     /** Сохраняет возраст и ограничения книги. */

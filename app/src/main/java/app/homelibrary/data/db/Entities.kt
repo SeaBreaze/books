@@ -479,6 +479,10 @@ data class RatingCriterionEntity(
     val position: Int = 0,
     @ColumnInfo(defaultValue = "") val syncId: String = "",
     @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
+    @ColumnInfo(defaultValue = "star") val icon: String = "star",
+    @ColumnInfo(defaultValue = "0") val hideForNew: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val hidden: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val builtIn: Boolean = false,
 )
 
 @Entity(

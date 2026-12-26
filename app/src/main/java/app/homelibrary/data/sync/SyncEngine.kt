@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import androidx.room.InvalidationTracker
 import androidx.room.withTransaction
+import app.homelibrary.data.auth.AppServer
 import app.homelibrary.data.db.AppSettingEntity
 import app.homelibrary.data.db.LibraryDatabase
 import app.homelibrary.data.db.SyncShadowEntity
@@ -362,7 +363,14 @@ class SyncEngine(
                 it.syncId,
                 stamp(it.updatedAt),
                 false,
-                mapOf("name" to it.name, "position" to it.position),
+                mapOf(
+                    "name" to it.name,
+                    "position" to it.position,
+                    "icon" to it.icon,
+                    "hideForNew" to it.hideForNew,
+                    "hidden" to it.hidden,
+                    "builtIn" to it.builtIn,
+                ),
             )
         }
         shops.forEach {
@@ -697,6 +705,10 @@ class SyncEngine(
                 val item = (current ?: app.homelibrary.data.db.RatingCriterionEntity(name = "")).copy(
                     name = data.str("name").orEmpty(),
                     position = data.int("position") ?: 0,
+                    icon = data.str("icon") ?: current?.icon ?: "star",
+                    hideForNew = data.bool("hideForNew", current?.hideForNew ?: false),
+                    hidden = data.bool("hidden", current?.hidden ?: false),
+                    builtIn = data.bool("builtIn", current?.builtIn ?: false),
                     syncId = record.syncId,
                     updatedAt = record.updatedAt,
                 )
@@ -1091,7 +1103,7 @@ class SyncEngine(
     private suspend fun ensureIdentityUnlocked() {
         if (setting(KEY_LIBRARY).isNullOrBlank()) setSetting(KEY_LIBRARY, uuid())
         if (setting(KEY_DEVICE).isNullOrBlank()) setSetting(KEY_DEVICE, uuid())
-        if (setting(KEY_SERVER) == null) setSetting(KEY_SERVER, "")
+        if (setting(KEY_SERVER) != AppServer.URL) setSetting(KEY_SERVER, AppServer.URL)
         if (setting(KEY_DIRTY) == null) setSetting(KEY_DIRTY, "1")
         if (setting(KEY_TOKEN) == null) setSetting(KEY_TOKEN, "")
         if (setting(KEY_GUEST) == null) setSetting(KEY_GUEST, "0")

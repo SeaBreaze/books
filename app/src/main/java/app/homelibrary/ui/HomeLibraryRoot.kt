@@ -126,6 +126,7 @@ internal object Routes {
     const val Author = "author/{id}"
     const val Series = "series/{id}"
     const val Profile = "profile"
+    const val Settings = "settings"
     const val WishItem = "wish/{id}"
 }
 
@@ -147,7 +148,7 @@ fun HomeLibraryRoot(
         } else if (session.mode == app.homelibrary.data.auth.AuthMode.ACCOUNT) {
             syncEngine.setGuestMode(false)
             syncEngine.setAccessToken(session.token, session.userId)
-            if (session.serverUrl.isNotBlank()) syncEngine.setServerUrl(session.serverUrl)
+            syncEngine.setServerUrl(app.homelibrary.data.auth.AppServer.URL)
             val owner = repository.ensureOwner()
             val name = listOf(session.firstName, session.lastName).filter { it.isNotBlank() }.joinToString(" ")
             if (name.isNotBlank() && owner.name == "Я") {
@@ -248,7 +249,15 @@ fun HomeLibraryRoot(
                 PeopleScreen(vm, onPerson = { nav.navigate("person/$it") }, onAdd = { nav.navigate(Routes.AddPerson) })
             }
             composable(Routes.Profile) {
-                ProfileScreen(vm, session, onSession = { session = it })
+                ProfileScreen(vm, onSettings = { nav.navigate(Routes.Settings) })
+            }
+            composable(Routes.Settings) {
+                SettingsScreen(
+                    vm = vm,
+                    session = session,
+                    onSession = { session = it },
+                    onBack = { nav.popBackStack() },
+                )
             }
             composable(Routes.Scan) {
                 ScanScreen(vm, onDraft = { nav.navigate(Routes.Draft) })

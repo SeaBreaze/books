@@ -52,6 +52,7 @@ data class RatingUi(
     val criterionId: Long,
     val name: String,
     val score: Int?,
+    val icon: String = "star",
 )
 
 /** Впечатление о произведении и превью ссылок из текста. */

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import app.homelibrary.data.isbn.PublisherSites
 
@@ -36,7 +37,7 @@ import app.homelibrary.data.isbn.PublisherSites
         SyncTombstoneEntity::class,
         SyncShadowEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class LibraryDatabase : RoomDatabase() {
@@ -59,6 +60,7 @@ abstract class LibraryDatabase : RoomDatabase() {
         /** Открывает локальную базу библиотеки. */
         fun create(context: Context): LibraryDatabase {
             return Room.databaseBuilder(context, LibraryDatabase::class.java, "home_library.db")
+                .addMigrations(MIGRATION_6_7)
                 .fallbackToDestructiveMigration()
                 .addCallback(SeedCallback)
                 .build()
@@ -91,7 +93,7 @@ private fun seedDefaults(db: SupportSQLiteDatabase) {
             db.execSQL("INSERT INTO genres(name) VALUES('$name')")
         }
         defaultCriteria.forEachIndexed { index, name ->
-            db.execSQL("INSERT INTO rating_criteria(name, position) VALUES('$name', $index)")
+            db.execSQL("INSERT INTO rating_criteria(name, position, icon, builtIn) VALUES('$name', $index, 'star', 1)")
         }
         PublisherSites.ALL.forEach { site ->
             val name = site.name.replace("'", "''")
@@ -164,6 +166,20 @@ private val genres = listOf(
     "ужасы",
     "антиутопия",
 )
+
+/** Добавляет пиктограмму, скрытие и признак базового параметра оценки. */
+private val MIGRATION_6_7 = object : Migration(6, 7) {
+    /** Добавляет поля пиктограммы, скрытия и базового параметра оценки. */
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE rating_criteria ADD COLUMN icon TEXT NOT NULL DEFAULT 'star'")
+        db.execSQL("ALTER TABLE rating_criteria ADD COLUMN hideForNew INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE rating_criteria ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE rating_criteria ADD COLUMN builtIn INTEGER NOT NULL DEFAULT 0")
+        db.execSQL(
+            "UPDATE rating_criteria SET builtIn = 1 WHERE name IN ('язык', 'сюжет', 'герои', 'горячесть', 'стекло')",
+        )
+    }
+}
 
 private val defaultCriteria = listOf(
     "язык",

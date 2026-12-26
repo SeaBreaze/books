@@ -72,6 +72,7 @@ class LibraryViewModel(
     private val languages = repository.observeLanguages()
 
     val criteria = repository.observeCriteria().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val locations = repository.observeLocations().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val authorCatalog = authors.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val genreCatalog = genres.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val countryCatalog = countries.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -346,6 +347,24 @@ class LibraryViewModel(
         viewModelScope.launch { repository.renameCriterion(item, name) }
     }
 
+    /** Сохраняет пиктограмму параметра оценки. */
+    fun updateCriterionIcon(item: app.homelibrary.data.db.RatingCriterionEntity, icon: String) {
+        viewModelScope.launch { repository.updateCriterionIcon(item, icon) }
+    }
+
+    /** Скрывает параметр у книг без поставленной оценки. */
+    fun setCriterionHideForNew(item: app.homelibrary.data.db.RatingCriterionEntity, hideForNew: Boolean) {
+        viewModelScope.launch { repository.setCriterionHideForNew(item, hideForNew) }
+    }
+
+    /** Скрывает параметр у всех книг. */
+    fun setCriterionHidden(item: app.homelibrary.data.db.RatingCriterionEntity, hidden: Boolean) {
+        viewModelScope.launch { repository.setCriterionHidden(item, hidden) }
+    }
+
+    /** Проверяет, есть ли у параметра уже поставленные оценки. */
+    suspend fun criterionHasRatings(id: Long): Boolean = repository.criterionHasRatings(id)
+
     /** Сохраняет магазин. */
     fun updateShop(shop: app.homelibrary.data.db.ShopEntity, name: String, template: String) {
         viewModelScope.launch { repository.updateShop(shop, name, template) }
@@ -457,6 +476,14 @@ class LibraryViewModel(
         }
     }
 
+    /** Сохраняет место хранения книги. */
+    fun updateBookLocation(bookId: Long, location: String) {
+        viewModelScope.launch {
+            repository.updateBookLocation(bookId, location)
+            selectedBook.value = loadBook(bookId)
+        }
+    }
+
     /** Сохраняет возраст и ограничения книги. */
     fun updateBookLegal(bookId: Long, ageRating: String?, flags: Set<String>, note: String) {
         viewModelScope.launch {
@@ -499,16 +526,6 @@ class LibraryViewModel(
     /** Удаляет магазин. */
     fun deleteShop(id: Long) {
         viewModelScope.launch { repository.deleteShop(id) }
-    }
-
-    /** Сохраняет сайт и шаблон поиска издательства. */
-    fun updatePublisherSite(id: Long, website: String, search: String) {
-        viewModelScope.launch { repository.updatePublisherSite(id, website, search) }
-    }
-
-    /** Сохраняет адрес сервера и запускает синхронизацию. */
-    fun setServerUrl(url: String) {
-        viewModelScope.launch { syncEngine.setServerUrl(url) }
     }
 
     /** Отправляет локальные изменения и принимает данные сервера. */
@@ -581,7 +598,7 @@ class LibraryViewModel(
         viewModelScope.launch { repository.addCriterion(name) }
     }
 
-    /** Удаляет параметр оценки. */
+    /** Удаляет пользовательский параметр оценки вместе с его значениями. */
     fun deleteCriterion(id: Long) {
         viewModelScope.launch { repository.deleteCriterion(id) }
     }

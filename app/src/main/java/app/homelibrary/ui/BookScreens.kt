@@ -41,8 +41,6 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.ViewAgenda
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -177,6 +175,7 @@ internal fun DraftScreen(
 ) {
     val draft by vm.draft.collectAsStateWithLifecycle()
     val message by vm.lookupMessage.collectAsStateWithLifecycle()
+    val locations by vm.locations.collectAsStateWithLifecycle()
     val current = draft
     if (current == null) {
         Column(Modifier.padding(16.dp)) { Text("Черновик не найден") }
@@ -224,7 +223,7 @@ internal fun DraftScreen(
         OutlinedTextField(language, { language = it }, label = { Text("Язык, код") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(series, { series = it }, label = { Text("Серия") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(genre, { genre = it }, label = { Text("Жанр") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(location, { location = it }, label = { Text("Место на полке") }, modifier = Modifier.fillMaxWidth())
+        LocationMenu(location, locations) { location = it }
         OutlinedTextField(extraWorks, { extraWorks = it }, label = { Text("Произведения сборника, по одному в строке") }, modifier = Modifier.fillMaxWidth())
         Text("Возрастная маркировка, 436-ФЗ")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -281,6 +280,7 @@ internal fun BookScreen(
 ) {
     val details by vm.selectedBook.collectAsStateWithLifecycle()
     val lent by vm.lentItems.collectAsStateWithLifecycle()
+    val locations by vm.locations.collectAsStateWithLifecycle()
     LaunchedEffect(bookId, lent) { vm.openBook(bookId) }
     val book = details
     var newWork by remember { mutableStateOf("") }
@@ -294,6 +294,8 @@ internal fun BookScreen(
     var ageRating by remember(book.book.id, book.book.ageRating) { mutableStateOf(book.book.ageRating.orEmpty()) }
     var flags by remember(book.book.id, book.book.restrictionFlags) { mutableStateOf(RestrictionFlag.parse(book.book.restrictionFlags)) }
     var restrictionNote by remember(book.book.id, book.book.restrictionNote) { mutableStateOf(book.book.restrictionNote.orEmpty()) }
+    var editingCard by remember(book.book.id) { mutableStateOf(false) }
+    var location by remember(book.book.id, book.book.location) { mutableStateOf(book.book.location.orEmpty()) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -324,7 +326,18 @@ internal fun BookScreen(
                     )
                 }
                 Text(holder?.let { "Сейчас у ${it.person.name}" } ?: "Дома", color = MaterialTheme.colorScheme.secondary)
+                book.book.location?.let { Text("Место на полке: $it", style = MaterialTheme.typography.bodySmall) }
             }
+            IconButton(onClick = { editingCard = !editingCard }) {
+                Icon(Icons.Outlined.Edit, contentDescription = "Редактировать карточку")
+            }
+        }
+        if (editingCard) {
+            LocationMenu(location, locations) { location = it }
+            Button(onClick = {
+                vm.updateBookLocation(bookId, location)
+                editingCard = false
+            }) { Text("Сохранить место") }
         }
         RestrictionFlag.parse(book.book.restrictionFlags).forEach { code ->
             Text(RestrictionFlag.label(code), style = MaterialTheme.typography.bodySmall)
@@ -485,7 +498,7 @@ internal fun WorkBlock(
                         Text(rating.name, modifier = Modifier.width(96.dp))
                         (1..5).forEach { score ->
                             Icon(
-                                imageVector = if ((rating.score ?: 0) >= score) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                imageVector = if ((rating.score ?: 0) >= score) RatingIcons.filled(rating.icon) else RatingIcons.outlined(rating.icon),
                                 contentDescription = "$score",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier
