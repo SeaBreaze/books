@@ -165,6 +165,13 @@ internal fun ScanScreen(vm: LibraryViewModel, onDraft: () -> Unit) {
     }
 }
 
+/** Показывает поле карточки товара, которое нельзя править. */
+@Composable
+private fun CatalogLine(label: String, value: String) {
+    if (value.isBlank()) return
+    Text("$label: $value", style = MaterialTheme.typography.bodySmall)
+}
+
 /** Показывает черновик карточки книги перед сохранением. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -214,42 +221,24 @@ internal fun DraftScreen(
             }
         }
         message?.let { Text(it) }
-        OutlinedTextField(title, { title = it }, label = { Text("Название") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(authors, { authors = it }, label = { Text("Авторы") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(translators, { translators = it }, label = { Text("Переводчик") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(publisher, { publisher = it }, label = { Text("Издательство") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(year, { year = it }, label = { Text("Год") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(pages, { pages = it }, label = { Text("Страниц") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(language, { language = it }, label = { Text("Язык, код") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(series, { series = it }, label = { Text("Серия") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(genre, { genre = it }, label = { Text("Жанр") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(title, { title = it }, label = { Text("Название на полке") }, modifier = Modifier.fillMaxWidth())
+        CatalogLine("Название", current.title)
+        CatalogLine("Авторы", authors)
+        CatalogLine("Переводчик", translators)
+        CatalogLine("Издательство", publisher)
+        CatalogLine("Год", year)
+        CatalogLine("Страниц", pages)
+        CatalogLine("Язык", language)
+        CatalogLine("Серия", series)
         LocationMenu(location, locations) { location = it }
-        OutlinedTextField(extraWorks, { extraWorks = it }, label = { Text("Произведения сборника, по одному в строке") }, modifier = Modifier.fillMaxWidth())
         Text("Возрастная маркировка, 436-ФЗ")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AgeRating.ALL.forEach { age ->
-                FilterChip(
-                    selected = ageRating == age,
-                    onClick = { ageRating = if (ageRating == age) "" else age },
-                    label = { Text(age) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-                )
-            }
-        }
+        Text(ageRating.ifBlank { "Нет данных издательства" })
         Text("Ограничения по законодательству РФ")
-        RestrictionFlag.ALL.forEach { code ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = code in flags,
-                    onCheckedChange = { checked -> flags = if (checked) flags + code else flags - code },
-                )
-                Text(RestrictionFlag.label(code))
-            }
+        if (flags.isEmpty()) {
+            Text("Нет данных издательства")
+        } else {
+            flags.forEach { code -> Text(RestrictionFlag.label(code)) }
         }
-        OutlinedTextField(restrictionNote, { restrictionNote = it }, label = { Text("Текст предупреждения, если нужен") }, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !toWishlist, onClick = { toWishlist = false }, label = { Text("На полку") })
             FilterChip(selected = toWishlist, onClick = { toWishlist = true }, label = { Text("Хочу купить") })
@@ -261,7 +250,7 @@ internal fun DraftScreen(
                     if (toWishlist) onSavedWish() else onSavedShelf(id)
                 }
             },
-            enabled = reviewed && title.isNotBlank(),
+            enabled = reviewed && (title.isNotBlank() || current.isbn.isNotBlank()),
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Сохранить") }
     }
@@ -283,18 +272,13 @@ internal fun BookScreen(
     val locations by vm.locations.collectAsStateWithLifecycle()
     LaunchedEffect(bookId, lent) { vm.openBook(bookId) }
     val book = details
-    var newWork by remember { mutableStateOf("") }
-    var newWorkAuthors by remember { mutableStateOf("") }
     if (book == null || book.book.id != bookId) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Загрузка…") }
         return
     }
     val holder = lent.firstOrNull { it.book.id == bookId }
     val uriHandler = LocalUriHandler.current
-    var ageRating by remember(book.book.id, book.book.ageRating) { mutableStateOf(book.book.ageRating.orEmpty()) }
-    var flags by remember(book.book.id, book.book.restrictionFlags) { mutableStateOf(RestrictionFlag.parse(book.book.restrictionFlags)) }
-    var restrictionNote by remember(book.book.id, book.book.restrictionNote) { mutableStateOf(book.book.restrictionNote.orEmpty()) }
-    var editingCard by remember(book.book.id) { mutableStateOf(false) }
+    var shelfTitle by remember(book.book.id, book.book.title) { mutableStateOf(book.book.title) }
     var location by remember(book.book.id, book.book.location) { mutableStateOf(book.book.location.orEmpty()) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -328,48 +312,21 @@ internal fun BookScreen(
                 Text(holder?.let { "Сейчас у ${it.person.name}" } ?: "Дома", color = MaterialTheme.colorScheme.secondary)
                 book.book.location?.let { Text("Место на полке: $it", style = MaterialTheme.typography.bodySmall) }
             }
-            IconButton(onClick = { editingCard = !editingCard }) {
-                Icon(Icons.Outlined.Edit, contentDescription = "Редактировать карточку")
-            }
         }
-        if (editingCard) {
-            LocationMenu(location, locations) { location = it }
-            Button(onClick = {
-                vm.updateBookLocation(bookId, location)
-                editingCard = false
-            }) { Text("Сохранить место") }
+        if (book.book.catalogPending) {
+            Text("Карточка загрузится, когда появится сеть", style = MaterialTheme.typography.bodySmall)
         }
+        OutlinedTextField(shelfTitle, { shelfTitle = it }, label = { Text("Название на полке") }, modifier = Modifier.fillMaxWidth())
+        LocationMenu(location, locations) { location = it }
+        Button(
+            onClick = { vm.updateShelfFields(bookId, shelfTitle, location) },
+            enabled = shelfTitle.isNotBlank(),
+        ) { Text("Сохранить") }
+        book.book.ageRating?.let { Text("Возраст: $it", style = MaterialTheme.typography.bodySmall) }
         RestrictionFlag.parse(book.book.restrictionFlags).forEach { code ->
             Text(RestrictionFlag.label(code), style = MaterialTheme.typography.bodySmall)
         }
         book.book.restrictionNote?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        Text("Возраст и ограничения")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AgeRating.ALL.forEach { age ->
-                FilterChip(
-                    selected = ageRating == age,
-                    onClick = { ageRating = if (ageRating == age) "" else age },
-                    label = { Text(age) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-                )
-            }
-        }
-        RestrictionFlag.ALL.forEach { code ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = code in flags,
-                    onCheckedChange = { checked -> flags = if (checked) flags + code else flags - code },
-                )
-                Text(RestrictionFlag.label(code), style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        OutlinedTextField(restrictionNote, { restrictionNote = it }, label = { Text("Текст предупреждения") }, modifier = Modifier.fillMaxWidth())
-        OutlinedButton(onClick = { vm.updateBookLegal(bookId, ageRating.ifBlank { null }, flags, restrictionNote) }) {
-            Text("Сохранить маркировку")
-        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(book.readingLabel, fontWeight = FontWeight.Medium)
             if (book.multiVolume) {
@@ -396,15 +353,6 @@ internal fun BookScreen(
                 onDeleteQuote = { vm.deleteQuote(bookId, it) },
             )
         }
-        OutlinedTextField(newWork, { newWork = it }, label = { Text("Добавить произведение в книгу") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(newWorkAuthors, { newWorkAuthors = it }, label = { Text("Авторы произведения") }, modifier = Modifier.fillMaxWidth())
-        OutlinedButton(onClick = {
-            if (newWork.isNotBlank()) {
-                vm.addWork(bookId, newWork, newWorkAuthors)
-                newWork = ""
-                newWorkAuthors = ""
-            }
-        }) { Text("Добавить в сборник") }
         if (holder == null) {
             Button(onClick = onLend, modifier = Modifier.fillMaxWidth()) { Text("Отдать") }
         } else {

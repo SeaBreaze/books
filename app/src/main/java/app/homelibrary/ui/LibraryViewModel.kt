@@ -194,7 +194,8 @@ class LibraryViewModel(
         return when {
             found.existingBookId != null -> "Эта книга уже есть на полке"
             found.existingWishlistId != null -> "Эта книга уже есть в списке желаний"
-            found.title.isBlank() -> "Данные приняты. Заполните карточку вручную"
+            found.catalogPending -> "Нет сети. Карточка загрузится позже"
+            found.title.isBlank() -> "Карточка не найдена. Можно сохранить книгу по ISBN"
             else -> "Проверьте карточку перед сохранением"
         }
     }
@@ -244,8 +245,8 @@ class LibraryViewModel(
                     location = location.ifBlank { null },
                     extraWorks = extra,
                     genreName = genre.ifBlank { null },
-                    ageRating = ageRating.ifBlank { current.ageRating },
-                    restrictionFlags = app.homelibrary.data.db.RestrictionFlag.join(restrictionFlags),
+                    ageRating = current.ageRating,
+                    restrictionFlags = current.restrictionFlags,
                     restrictionNote = restrictionNote.ifBlank { null },
                 )
             }
@@ -476,10 +477,10 @@ class LibraryViewModel(
         }
     }
 
-    /** Сохраняет место хранения книги. */
-    fun updateBookLocation(bookId: Long, location: String) {
+    /** Сохраняет название на полке и место хранения. */
+    fun updateShelfFields(bookId: Long, title: String, location: String) {
         viewModelScope.launch {
-            repository.updateBookLocation(bookId, location)
+            repository.updateShelfFields(bookId, title, location)
             selectedBook.value = loadBook(bookId)
         }
     }

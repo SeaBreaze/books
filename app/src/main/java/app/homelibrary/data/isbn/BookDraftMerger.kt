@@ -18,6 +18,7 @@ object BookDraftMerger {
             seriesName = publisher.seriesName ?: base.seriesName,
             annotation = longer(publisher.annotation, base.annotation),
             ageRating = publisher.ageRating ?: base.ageRating,
+            restrictionFlags = publisher.restrictionFlags ?: base.restrictionFlags,
             source = listOf(base.source, publisher.source).filter { it.isNotBlank() }.distinct().joinToString("+"),
         )
     }

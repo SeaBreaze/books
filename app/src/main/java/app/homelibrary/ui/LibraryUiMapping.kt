@@ -207,7 +207,7 @@ internal suspend fun loadBookUi(repository: LibraryRepository, bookId: Long): Bo
     }.orEmpty()
     val status = ReadingRules.bookStatus(bookId, bookLinks, allLinks.ifEmpty { bookLinks }, records)
     val anthology = bookLinks.size > 1
-    val multiVolume = isMultiVolume(bookLinks, allLinks)
+    val multiVolume = ReadingRules.bookIsMultiVolume(bookLinks, allLinks)
     val publisherEntity = book.publisherId?.let { repository.getPublisher(it) }
     return BookUi(
         book = book,
@@ -310,13 +310,6 @@ private suspend fun loadWorkUi(
         impressions = impressions,
         quotes = repository.quotesForWork(work.id),
     )
-}
-
-/** Проверяет, что произведение книги выходило несколькими томами. */
-private fun isMultiVolume(bookLinks: List<BookWorkEntity>, allLinks: List<BookWorkEntity>): Boolean {
-    return bookLinks.any { link ->
-        allLinks.filter { it.workId == link.workId }.mapNotNull { it.volumeNumber }.distinct().size > 1
-    } || bookLinks.any { it.volumeNumber != null }
 }
 
 /** Возвращает книги полки, у которых указан этот автор. */

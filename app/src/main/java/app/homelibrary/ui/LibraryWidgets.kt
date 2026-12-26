@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material.icons.filled.Star
@@ -385,13 +386,14 @@ internal fun BookCard(
     meta: String?,
     onClick: () -> Unit,
     grid: Boolean = false,
+    pending: Boolean = false,
     footer: (@Composable () -> Unit)? = null,
 ) {
     if (grid) {
         Column(Modifier.clickable(onClick = onClick)) {
             Cover(coverUri, title, Modifier.fillMaxWidth().aspectRatio(0.68f))
             Spacer(Modifier.height(6.dp))
-            Text(title, fontWeight = FontWeight.Medium, maxLines = 2)
+            BookTitle(title, pending)
             if (authors.isNotBlank()) Text(authors, style = MaterialTheme.typography.bodySmall)
             meta?.takeIf { it.isNotBlank() }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
@@ -403,7 +405,7 @@ internal fun BookCard(
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Cover(coverUri, title, Modifier.size(56.dp, 80.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(title, fontWeight = FontWeight.Medium)
+                    BookTitle(title, pending)
                     if (authors.isNotBlank()) {
                         Text(authors.ifBlank { "Автор не указан" }, style = MaterialTheme.typography.bodySmall)
                     }
@@ -413,6 +415,26 @@ internal fun BookCard(
                 }
             }
             footer?.invoke()
+        }
+    }
+}
+
+/** Показывает название книги и значок ожидания карточки. */
+@Composable
+private fun BookTitle(title: String, pending: Boolean) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(title, fontWeight = FontWeight.Medium, maxLines = 2, modifier = Modifier.weight(1f, fill = false))
+        if (pending) {
+            Icon(
+                Icons.Outlined.Schedule,
+                contentDescription = "Карточка загружается",
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.secondary,
+            )
         }
     }
 }

@@ -44,6 +44,7 @@ class SyncEngine(
     private val jsonType = "application/json; charset=utf-8".toMediaType()
     private val mutableStatus = MutableStateFlow(SyncStatus())
     val status: StateFlow<SyncStatus> = mutableStatus
+    var onNetworkAvailable: (suspend () -> Unit)? = null
 
     @Volatile
     private var applyingRemote = false
@@ -73,7 +74,11 @@ class SyncEngine(
             object : ConnectivityManager.NetworkCallback() {
                 /** Обновляет состояние сети и запускает синхронизацию. */
                 override fun onAvailable(network: Network) {
-                    scope.launch { refreshStatus(); syncNow() }
+                    scope.launch {
+                        refreshStatus()
+                        onNetworkAvailable?.invoke()
+                        syncNow()
+                    }
                 }
 
                 /** Обновляет состояние синхронизации после пропажи сети. */
@@ -86,6 +91,7 @@ class SyncEngine(
             ensureIdentity()
             withReconcile { reconcileLocalIndex() }
             refreshStatus()
+            onNetworkAvailable?.invoke()
             syncNow()
         }
     }
@@ -329,6 +335,7 @@ class SyncEngine(
                     "ageRating" to it.ageRating,
                     "restrictionFlags" to it.restrictionFlags,
                     "restrictionNote" to it.restrictionNote,
+                    "catalogPending" to it.catalogPending,
                 ),
             )
         }
@@ -663,6 +670,7 @@ class SyncEngine(
                     ageRating = data.str("ageRating"),
                     restrictionFlags = data.str("restrictionFlags"),
                     restrictionNote = data.str("restrictionNote"),
+                    catalogPending = data.bool("catalogPending", current?.catalogPending ?: false),
                     syncId = record.syncId,
                     updatedAt = record.updatedAt,
                 )

@@ -66,6 +66,7 @@ object ChitaiGorodLinkParser {
             coverUrl = cover,
             annotation = annotation,
             ageRating = age,
+            restrictionFlags = RestrictionParser.parse(annotation),
             source = "chitai-gorod",
         )
     }
@@ -87,6 +88,7 @@ object ChitaiGorodLinkParser {
             title = title,
             coverUrl = meta(html, "og:image"),
             annotation = meta(html, "og:description"),
+            restrictionFlags = RestrictionParser.parse(html),
             languageCode = "ru",
             source = "chitai-gorod",
         )

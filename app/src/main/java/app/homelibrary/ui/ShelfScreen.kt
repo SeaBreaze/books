@@ -210,6 +210,7 @@ internal fun ShelfScreen(
                             item.ageRating.takeIf { prefs.showAgeOnShelf },
                         ).joinToString(" · "),
                         grid = true,
+                        pending = item.book.catalogPending,
                         onClick = { onBook(item.book.id) },
                     )
                 }
@@ -227,6 +228,7 @@ internal fun ShelfScreen(
                             item.lentTo?.let { "у $it" },
                             item.ageRating.takeIf { prefs.showAgeOnShelf },
                         ).joinToString(" · "),
+                        pending = item.book.catalogPending,
                         onClick = { onBook(item.book.id) },
                     )
                 }

@@ -1,6 +1,8 @@
 package app.homelibrary.data.isbn
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import app.homelibrary.data.db.AgeRating
 import app.homelibrary.data.db.LibraryDatabase
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +27,7 @@ class IsbnLookupRepository(
         .cookieJar(okhttp3.CookieJar.NO_COOKIES)
         .build(),
     private val publisherLookup: PublisherLookupRepository = PublisherLookupRepository(htmlClient),
+    private val catalog: CatalogClient = CatalogClient(),
 ) {
     /** Ищет сведения во внешнем источнике. */
     suspend fun lookup(raw: String): Result<BookDraft> = withContext(Dispatchers.IO) {
@@ -37,11 +40,20 @@ class IsbnLookupRepository(
         val existingBook = database.bookDao().findByIsbn(isbn)
         val existingWish = database.wishlistDao().findOpenByIsbn(isbn)
 
-        val remote = enrichFromPublisher(
-            lookupChitaiGorod(isbn)
-                ?: lookupGoogleBooks(isbn)
-                ?: lookupOpenLibrary(isbn),
-        )
+        if (!isOnline()) {
+            return@withContext Result.success(
+                BookDraft(
+                    isbn = isbn,
+                    title = existingBook?.title.orEmpty(),
+                    source = "pending",
+                    existingBookId = existingBook?.id,
+                    existingWishlistId = existingWish?.id,
+                    catalogPending = existingBook == null,
+                ),
+            )
+        }
+
+        val remote = lookupRemote(isbn)
 
         if (remote == null && existingBook == null && existingWish == null) {
             return@withContext Result.success(
@@ -71,14 +83,17 @@ class IsbnLookupRepository(
             ?: return Result.failure(IllegalStateException("Не удалось открыть страницу Читай-города. Попробуйте ещё раз или введите ISBN"))
         val parsed = ChitaiGorodLinkParser.parseProductHtml(html)
             ?: return Result.failure(IllegalStateException("Не удалось прочитать карточку книги"))
-        val isbn = parsed.isbn.takeIf { it.isNotBlank() }
+        val isbn = parsed.isbn.takeIf { it.isNotBlank() }?.let { IsbnNormalizer.normalizeToIsbn13(it) ?: it }
         val existingBook = isbn?.let { database.bookDao().findByIsbn(it) }
         val existingWish = isbn?.let { database.wishlistDao().findOpenByIsbn(it) }
-        val remote = enrichFromPublisher(
-            parsed.takeIf { it.title.isNotBlank() }
-                ?: isbn?.let { lookupGoogleBooks(it) ?: lookupOpenLibrary(it) }
-                ?: parsed,
-        ) ?: parsed
+        val remote = if (isbn != null) {
+            lookupRemote(isbn)
+        } else {
+            enrichFromPublisher(parsed.takeIf { it.title.isNotBlank() } ?: parsed)
+        } ?: enrichFromPublisher(parsed) ?: parsed
+        if (isbn != null && remote.title.isNotBlank() && remote.source != "server") {
+            catalog.save(remote.copy(isbn = isbn), database.catalogDao().setting("accessToken").orEmpty())
+        }
         return Result.success(
             remote.copy(
                 isbn = isbn ?: remote.isbn,
@@ -88,6 +103,30 @@ class IsbnLookupRepository(
                 coverUrl = remote.coverUrl ?: parsed.coverUrl,
             ),
         )
+    }
+
+    /** Ищет карточку сначала на сервере, затем во внешних источниках. */
+    suspend fun lookupRemote(isbn: String): BookDraft? {
+        catalog.find(isbn)?.let { found ->
+            return enrichFromPublisher(found) ?: found
+        }
+        val remote = enrichFromPublisher(
+            lookupChitaiGorod(isbn)
+                ?: lookupGoogleBooks(isbn)
+                ?: lookupOpenLibrary(isbn),
+        )
+        if (remote != null && remote.title.isNotBlank()) {
+            catalog.save(remote, database.catalogDao().setting("accessToken").orEmpty())
+        }
+        return remote
+    }
+
+    /** Проверяет, есть ли сеть для загрузки карточки. */
+    fun isOnline(): Boolean {
+        val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = connectivity.activeNetwork ?: return false
+        val capabilities = connectivity.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
     /** Дополняет черновик данными с сайта издательства. */
@@ -181,6 +220,7 @@ class IsbnLookupRepository(
             seriesName = series,
             annotation = annotation,
             ageRating = ageRating,
+            restrictionFlags = RestrictionParser.parse(listOfNotNull(annotation, source.toString()).joinToString("\n")),
             source = "chitai-gorod",
         )
     }

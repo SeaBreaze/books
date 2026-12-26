@@ -194,6 +194,7 @@ data class BookEntity(
     val ageRating: String? = null,
     val restrictionFlags: String? = null,
     val restrictionNote: String? = null,
+    @ColumnInfo(defaultValue = "0") val catalogPending: Boolean = false,
     @ColumnInfo(defaultValue = "") val syncId: String = "",
     @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
 )

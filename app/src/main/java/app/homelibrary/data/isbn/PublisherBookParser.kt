@@ -36,6 +36,7 @@ object PublisherBookParser {
             seriesName = series,
             annotation = annotation,
             ageRating = age,
+            restrictionFlags = RestrictionParser.parse(listOfNotNull(annotation, html).joinToString("\n")),
             source = "publisher",
         )
     }

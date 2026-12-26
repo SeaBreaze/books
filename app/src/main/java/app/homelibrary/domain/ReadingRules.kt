@@ -14,6 +14,16 @@ object ReadingRules {
     /** Проверяет, что книга является сборником. */
     fun isAnthology(linksForBook: List<BookWorkEntity>): Boolean = linksForBook.size > 1
 
+    /** Проверяет, что произведение книги выходило несколькими томами. */
+    fun bookIsMultiVolume(
+        linksForBook: List<BookWorkEntity>,
+        allLinks: List<BookWorkEntity>,
+    ): Boolean {
+        return linksForBook.any { link ->
+            allLinks.filter { it.workId == link.workId }.mapNotNull { it.volumeNumber }.distinct().size > 1
+        }
+    }
+
     /** Считает статус чтения произведения. */
     fun workStatus(
         workId: Long,
@@ -51,9 +61,7 @@ object ReadingRules {
                 ?: ReadingStatus.NOT_STARTED
         }
         val anthology = isAnthology(linksForBook)
-        val multiVolume = linksForBook.any { link ->
-            allLinks.filter { it.workId == link.workId }.mapNotNull { it.volumeNumber }.distinct().size > 1
-        }
+        val multiVolume = bookIsMultiVolume(linksForBook, allLinks)
         return when {
             anthology -> {
                 val statuses = linksForBook.map { workStatus(it.workId, allLinks, records) }

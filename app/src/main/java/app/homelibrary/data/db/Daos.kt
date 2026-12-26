@@ -216,6 +216,10 @@ interface BookDao {
     @Query("SELECT * FROM books WHERE isbn = :isbn LIMIT 1")
     suspend fun findByIsbn(isbn: String): BookEntity?
 
+    /** Возвращает книги, карточка которых ещё не загружена. */
+    @Query("SELECT * FROM books WHERE catalogPending = 1")
+    suspend fun pendingCatalog(): List<BookEntity>
+
     /** Добавляет запись. */
     @Insert
     suspend fun insert(item: BookEntity): Long

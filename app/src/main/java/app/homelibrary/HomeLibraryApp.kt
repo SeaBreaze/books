@@ -33,6 +33,9 @@ class HomeLibraryApp : Application() {
             PriceLookupRepository(),
         )
         syncEngine = SyncEngine(this, database)
+        syncEngine.onNetworkAvailable = {
+            repository.fillPendingCatalog()
+        }
         syncEngine.start()
     }
 }

@@ -17,4 +17,5 @@ data class BookDraft(
     val source: String,
     val existingBookId: Long? = null,
     val existingWishlistId: Long? = null,
+    val catalogPending: Boolean = false,
 )

@@ -37,7 +37,7 @@ import app.homelibrary.data.isbn.PublisherSites
         SyncTombstoneEntity::class,
         SyncShadowEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 abstract class LibraryDatabase : RoomDatabase() {
@@ -60,7 +60,7 @@ abstract class LibraryDatabase : RoomDatabase() {
         /** Открывает локальную базу библиотеки. */
         fun create(context: Context): LibraryDatabase {
             return Room.databaseBuilder(context, LibraryDatabase::class.java, "home_library.db")
-                .addMigrations(MIGRATION_6_7)
+                .addMigrations(MIGRATION_6_7, MIGRATION_7_8)
                 .fallbackToDestructiveMigration()
                 .addCallback(SeedCallback)
                 .build()
@@ -178,6 +178,14 @@ private val MIGRATION_6_7 = object : Migration(6, 7) {
         db.execSQL(
             "UPDATE rating_criteria SET builtIn = 1 WHERE name IN ('язык', 'сюжет', 'герои', 'горячесть', 'стекло')",
         )
+    }
+}
+
+/** Добавляет признак книги, карточка которой ещё не загружена. */
+private val MIGRATION_7_8 = object : Migration(7, 8) {
+    /** Добавляет поле ожидания карточки книги. */
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE books ADD COLUMN catalogPending INTEGER NOT NULL DEFAULT 0")
     }
 }
 

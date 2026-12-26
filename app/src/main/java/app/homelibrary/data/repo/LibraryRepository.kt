@@ -295,10 +295,16 @@ class LibraryRepository(
         return updated
     }
 
-    /** Сохраняет место хранения книги. */
-    suspend fun updateBookLocation(bookId: Long, location: String?) {
+    /** Сохраняет название на полке и место хранения. */
+    suspend fun updateShelfFields(bookId: Long, title: String, location: String?) {
         val book = db.bookDao().getById(bookId) ?: return
-        db.bookDao().update(book.copy(location = location?.ifBlank { null }, updatedAt = System.currentTimeMillis()))
+        db.bookDao().update(
+            book.copy(
+                title = title.trim().ifBlank { book.title },
+                location = location?.ifBlank { null },
+                updatedAt = System.currentTimeMillis(),
+            ),
+        )
     }
 
     /** Сохраняет возраст и ограничения книги. */
@@ -432,7 +438,7 @@ class LibraryRepository(
             val publisherId = publisherName.takeIf { it.isNotBlank() }?.let { findOrCreatePublisher(it) }
             val bookId = db.bookDao().insert(
                 BookEntity(
-                    title = title.ifBlank { draft.title }.ifBlank { "Без названия" },
+                    title = title.ifBlank { draft.title }.ifBlank { isbn?.let { "ISBN $it" } ?: "Без названия" },
                     publisherId = publisherId,
                     year = year,
                     isbn = isbn,
@@ -444,6 +450,7 @@ class LibraryRepository(
                     ageRating = ageRating ?: draft.ageRating,
                     restrictionFlags = restrictionFlags ?: draft.restrictionFlags,
                     restrictionNote = restrictionNote,
+                    catalogPending = draft.catalogPending,
                 ),
             )
             val authorIds = parsePeople(authorsText.ifBlank { draft.authors.joinToString(", ") })
@@ -509,6 +516,10 @@ class LibraryRepository(
         note: String?,
     ): Long {
         val isbn = IsbnNormalizer.normalizeToIsbn13(draft.isbn)
+        if (isbn != null) {
+            db.bookDao().findByIsbn(isbn)?.let { return it.id }
+            db.wishlistDao().findOpenByIsbn(isbn)?.let { return it.id }
+        }
         val coverKey = isbn ?: draft.title.ifBlank { "wish" }.hashCode().toUInt().toString()
         val coverPath = isbnLookup.saveCoverLocally(coverKey, draft.coverUrl)
         return db.withTransaction {
@@ -562,6 +573,70 @@ class LibraryRepository(
             extraWorks = emptyList(),
             genreName = null,
         )
+    }
+
+    /** Догружает карточки книг, которые ждали сеть. */
+    suspend fun fillPendingCatalog() {
+        if (!isbnLookup.isOnline()) return
+        db.bookDao().pendingCatalog().forEach { book ->
+            val isbn = book.isbn ?: return@forEach
+            val remote = isbnLookup.lookupRemote(isbn) ?: return@forEach
+            applyCatalog(book, remote)
+        }
+    }
+
+    /** Записывает в книгу поля карточки товара и снимает ожидание. */
+    private suspend fun applyCatalog(book: BookEntity, draft: BookDraft) {
+        val publisherId = draft.publisher?.takeIf { it.isNotBlank() }?.let { findOrCreatePublisher(it) } ?: book.publisherId
+        val cover = book.coverUri ?: isbnLookup.saveCoverLocally(draft.isbn, draft.coverUrl) ?: draft.coverUrl
+        val placeholder = book.title.isBlank() || book.title == "ISBN ${book.isbn}" || book.title == book.isbn
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            db.bookDao().update(
+                book.copy(
+                    title = if (placeholder && draft.title.isNotBlank()) draft.title else book.title,
+                    publisherId = publisherId,
+                    year = draft.year ?: book.year,
+                    languageCode = draft.languageCode ?: book.languageCode,
+                    pageCount = draft.pageCount ?: book.pageCount,
+                    coverUri = cover,
+                    ageRating = draft.ageRating ?: book.ageRating,
+                    restrictionFlags = draft.restrictionFlags ?: book.restrictionFlags,
+                    catalogPending = false,
+                    updatedAt = now,
+                ),
+            )
+            val links = db.bookDao().worksForBook(book.id)
+            val first = links.minByOrNull { it.position } ?: return@withTransaction
+            val work = db.workDao().getById(first.workId) ?: return@withTransaction
+            val workPlaceholder = work.title.isBlank() || work.title == "Без названия" || work.title == "ISBN ${book.isbn}"
+            db.workDao().update(
+                work.copy(
+                    title = if (workPlaceholder && draft.title.isNotBlank()) draft.title else work.title,
+                    languageCode = draft.languageCode ?: work.languageCode,
+                    annotation = work.annotation ?: draft.annotation,
+                    pageCount = work.pageCount ?: draft.pageCount,
+                    isTranslation = work.isTranslation || draft.translators.isNotEmpty(),
+                    updatedAt = now,
+                ),
+            )
+            if (db.workDao().authorsForWork(work.id).isEmpty()) {
+                val authorIds = parsePeople(draft.authors.joinToString(", ")).map { findOrCreateAuthor(it) }
+                val translatorIds = parsePeople(draft.translators.joinToString(", ")).map { findOrCreateAuthor(it) }
+                db.workDao().insertAuthors(
+                    authorIds.map { WorkAuthorEntity(work.id, it, AuthorRole.AUTHOR) } +
+                        translatorIds.map { WorkAuthorEntity(work.id, it, AuthorRole.TRANSLATOR) },
+                )
+            }
+            val series = draft.seriesName?.ifBlank { null }
+            if (!series.isNullOrBlank() && db.seriesDao().entriesForBook(book.id, links.map { it.workId }).isEmpty()) {
+                val seriesId = db.seriesDao().findByName(series)?.id
+                    ?: db.seriesDao().insert(SeriesEntity(name = series))
+                db.seriesDao().insertEntry(
+                    SeriesEntryEntity(seriesId = seriesId, bookId = book.id, workId = work.id),
+                )
+            }
+        }
     }
 
     /** Сохраняет статус чтения произведения. */

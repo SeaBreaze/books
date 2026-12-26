@@ -38,12 +38,14 @@ class PublisherLookupTest {
             pageCount = 512,
             annotation = "Полная аннотация издательства с подробным описанием сюжета и героев.",
             ageRating = "18+",
+            restrictionFlags = "profanity",
             source = "publisher",
         )
         val merged = BookDraftMerger.merge(chitai, publisher)!!
         assertEquals("Под дубом. Книга 1 (новелла)", merged.title)
         assertEquals(512, merged.pageCount)
         assertEquals("18+", merged.ageRating)
+        assertEquals("profanity", merged.restrictionFlags)
         assertEquals("chitai-gorod+publisher", merged.source)
         assertTrue(merged.annotation!!.contains("Полная аннотация"))
     }
@@ -61,6 +63,7 @@ class PublisherLookupTest {
             ISBN 978-5-17-181069-6
             Страниц:&nbsp;<b>512</b>
             Возрастное ограничение 18+
+            Книга содержит нецензурную брань
             </body></html>
         """.trimIndent()
         val draft = PublisherBookParser.parse(html, "9785171810696", "АСТ")!!
@@ -68,6 +71,7 @@ class PublisherLookupTest {
         assertEquals("Под дубом. Книга 1 (новелла)", draft.title)
         assertEquals(512, draft.pageCount)
         assertEquals("18+", draft.ageRating)
+        assertEquals("profanity", draft.restrictionFlags)
         assertEquals("publisher", draft.source)
     }
 }
