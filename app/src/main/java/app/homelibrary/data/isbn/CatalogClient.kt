@@ -12,8 +12,8 @@ import java.util.concurrent.TimeUnit
 /** Читает и сохраняет карточки книг в общем каталоге сервера. */
 class CatalogClient(
     private val http: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(12, TimeUnit.SECONDS)
+        .connectTimeout(2, TimeUnit.SECONDS)
+        .readTimeout(3, TimeUnit.SECONDS)
         .build(),
 ) {
     private val jsonType = "application/json; charset=utf-8".toMediaType()

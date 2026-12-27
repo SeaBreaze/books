@@ -73,6 +73,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -127,6 +129,7 @@ internal fun ScanScreen(vm: LibraryViewModel, onDraft: () -> Unit) {
     }
     val message by vm.lookupMessage.collectAsStateWithLifecycle()
     val busy by vm.lookupInProgress.collectAsStateWithLifecycle()
+    var scanEpoch by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { if (!hasCamera) launcher.launch(Manifest.permission.CAMERA) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -135,8 +138,12 @@ internal fun ScanScreen(vm: LibraryViewModel, onDraft: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             if (hasCamera) {
-                IsbnCameraPreview(Modifier.fillMaxSize()) { isbn ->
-                    vm.lookupIsbn(isbn) { ok -> if (ok) onDraft() }
+                key(scanEpoch) {
+                    IsbnCameraPreview(Modifier.fillMaxSize()) { isbn ->
+                        vm.lookupIsbn(isbn) { ok ->
+                            if (ok) onDraft() else scanEpoch++
+                        }
+                    }
                 }
             } else {
                 Text("Разрешите камеру или введите ISBN либо ссылку")

@@ -1,6 +1,8 @@
 package app.homelibrary.data.isbn
 
 import app.homelibrary.data.db.AgeRating
+import org.json.JSONArray
+import org.json.JSONObject
 import java.net.URI
 
 object ChitaiGorodLinkParser {
@@ -29,6 +31,28 @@ object ChitaiGorodLinkParser {
         }
         val slug = PRODUCT_PATH.find(uri.path.orEmpty())?.groupValues?.get(1) ?: return null
         return "https://www.chitai-gorod.ru/product/$slug"
+    }
+
+    /** Достаёт товары из ответа поиска Читай-города. */
+    fun productsFromSearch(json: JSONObject): List<JSONObject> {
+        json.optJSONArray("data")?.let { return objects(it) }
+        json.optJSONObject("data")?.optJSONArray("items")?.let { return objects(it) }
+        json.optJSONArray("items")?.let { return objects(it) }
+        val included = json.optJSONArray("included") ?: return emptyList()
+        return objects(included).filter { it.optString("type") == "product" }
+    }
+
+    /** Возвращает поля товара, даже если они лежат внутри attributes. */
+    fun productFields(product: JSONObject): JSONObject {
+        return product.optJSONObject("attributes") ?: product
+    }
+
+    /** Собирает адрес обложки Читай-города. */
+    fun coverUrl(raw: String?): String? {
+        val value = raw?.trim().orEmpty()
+        if (value.isBlank() || value == "null") return null
+        if (value.startsWith("http://") || value.startsWith("https://")) return value
+        return "https://content.img-gorod.ru/" + value.trimStart('/')
     }
 
     /** Читает карточку книги из HTML страницы Читай-города. */
@@ -327,6 +351,15 @@ object ChitaiGorodLinkParser {
             Regex(pattern, RegexOption.IGNORE_CASE).find(html)?.groupValues?.get(1)?.let { return unescape(it) }
         }
         return null
+    }
+
+    /** Собирает JSON-объекты из массива. */
+    private fun objects(array: JSONArray): List<JSONObject> {
+        return buildList {
+            for (i in 0 until array.length()) {
+                array.optJSONObject(i)?.let(::add)
+            }
+        }
     }
 
     /** Раскодирует HTML-сущности в тексте. */

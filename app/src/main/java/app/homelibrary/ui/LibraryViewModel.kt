@@ -176,15 +176,21 @@ class LibraryViewModel(
         viewModelScope.launch {
             lookupInProgress.value = true
             lookupMessage.value = "Ищем книгу…"
-            val result = repository.lookupIsbn(raw)
-            lookupInProgress.value = false
-            result.onSuccess { found ->
-                draft.value = found
-                lookupMessage.value = lookupMessageFor(found)
-                onDone(true)
-            }.onFailure {
-                lookupMessage.value = it.message ?: "Не удалось найти книгу"
+            try {
+                val result = repository.lookupIsbn(raw)
+                result.onSuccess { found ->
+                    draft.value = found
+                    lookupMessage.value = lookupMessageFor(found)
+                    onDone(true)
+                }.onFailure {
+                    lookupMessage.value = it.message ?: "Не удалось найти книгу"
+                    onDone(false)
+                }
+            } catch (error: Exception) {
+                lookupMessage.value = error.message ?: "Не удалось найти книгу"
                 onDone(false)
+            } finally {
+                lookupInProgress.value = false
             }
         }
     }

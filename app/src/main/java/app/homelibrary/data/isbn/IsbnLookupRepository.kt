@@ -18,17 +18,23 @@ import java.util.concurrent.TimeUnit
 class IsbnLookupRepository(
     private val context: Context,
     private val database: LibraryDatabase,
-    private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .cookieJar(SimpleCookieJar())
-        .build(),
-    private val htmlClient: OkHttpClient = client.newBuilder()
-        .cookieJar(okhttp3.CookieJar.NO_COOKIES)
-        .build(),
-    private val publisherLookup: PublisherLookupRepository = PublisherLookupRepository(htmlClient),
+    client: OkHttpClient? = null,
+    htmlClient: OkHttpClient? = null,
+    publisherLookup: PublisherLookupRepository? = null,
     private val catalog: CatalogClient = CatalogClient(),
 ) {
+    private val chitaiCookies = SimpleCookieJar()
+    private val client: OkHttpClient = client ?: OkHttpClient.Builder()
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .cookieJar(chitaiCookies)
+        .build()
+    private val htmlClient: OkHttpClient = htmlClient ?: this.client.newBuilder()
+        .cookieJar(okhttp3.CookieJar.NO_COOKIES)
+        .build()
+    private val publisherLookup: PublisherLookupRepository =
+        publisherLookup ?: PublisherLookupRepository(this.htmlClient)
+
     /** Ищет сведения во внешнем источнике. */
     suspend fun lookup(raw: String): Result<BookDraft> = withContext(Dispatchers.IO) {
         if (ChitaiGorodLinkParser.isChitaiUrl(raw)) {
@@ -158,60 +164,84 @@ class IsbnLookupRepository(
     }
 
     /** Ищет книгу в каталоге Читай-города по ISBN. */
-    private fun lookupChitaiGorod(isbn: String): BookDraft? {
+    private suspend fun lookupChitaiGorod(isbn: String): BookDraft? {
+        lookupChitaiApi(isbn)?.let { return it }
+        return lookupChitaiHtml(isbn)
+    }
+
+    /** Ищет книгу через API Читай-города. */
+    private fun lookupChitaiApi(isbn: String): BookDraft? {
         return runCatching {
             ensureChitaiSession()
-            val dashed = isbn.chunked(3).joinToString("-").let {
-                // keep digits only search; API accepts compact ISBN too
-                isbn
-            }
-            val url =
-                "https://web-agr.chitai-gorod.ru/web/api/v2/search/product?query=$dashed&limit=5&page=1"
+            val url = "https://web-agr.chitai-gorod.ru/web/api/v2/search/product?phrase=$isbn&limit=5&page=1"
             val json = getJson(url, chitai = true) ?: return null
-            val items = json.optJSONArray("data")
-                ?: json.optJSONObject("data")?.optJSONArray("items")
-                ?: json.optJSONArray("items")
-                ?: return null
-            val product = findMatchingProduct(items, isbn) ?: return null
-            val id = product.optString("id").ifBlank { product.optInt("id").takeIf { it != 0 }?.toString() }
-            val slug = product.optString("slug").ifBlank { product.optString("code") }
-            val card = if (!id.isNullOrBlank()) {
-                getJson("https://web-agr.chitai-gorod.ru/web/api/v1/products/slug/${slug.ifBlank { id }}", chitai = true)
-                    ?: getJson("https://web-agr.chitai-gorod.ru/web/api/v1/products/info/$id", chitai = true)
-            } else {
-                null
+            val products = ChitaiGorodLinkParser.productsFromSearch(json)
+            val product = findMatchingProduct(products, isbn) ?: return null
+            val fields = ChitaiGorodLinkParser.productFields(product)
+            val id = product.optString("id").ifBlank { fields.optString("id") }
+                .ifBlank { fields.optInt("id").takeIf { it != 0 }?.toString() }
+            val card = id?.takeIf { it.isNotBlank() }?.let {
+                getJson("https://web-agr.chitai-gorod.ru/web/api/v1/products/info/$it", chitai = true)
             }
-            parseChitai(isbn, product, card)
+            val draft = parseChitai(isbn, product, card)
+            val cardIsbn = cardIsbn(card)
+            if (cardIsbn != null && cardIsbn != isbn) return null
+            draft.takeIf { it.title.isNotBlank() }
         }.getOrNull()
+    }
+
+    /** Ищет книгу по HTML-странице поиска Читай-города. */
+    private suspend fun lookupChitaiHtml(isbn: String): BookDraft? {
+        val html = getHtml("https://www.chitai-gorod.ru/search/$isbn") ?: return null
+        val slug = Regex("""/product/([^"'/?#]+)""").find(html)?.groupValues?.get(1) ?: return null
+        val productHtml = fetchProductHtml("https://www.chitai-gorod.ru/product/$slug") ?: return null
+        val parsed = ChitaiGorodLinkParser.parseProductHtml(productHtml) ?: return null
+        if (parsed.isbn.isNotBlank() && parsed.isbn != isbn) return null
+        return parsed.copy(isbn = isbn, coverUrl = ChitaiGorodLinkParser.coverUrl(parsed.coverUrl) ?: parsed.coverUrl)
+    }
+
+    /** Читает ISBN из карточки товара, если он там есть. */
+    private fun cardIsbn(card: JSONObject?): String? {
+        val data = card?.optJSONObject("data") ?: card ?: return null
+        val raw = data.optJSONArray("isbn")?.optString(0)
+            ?: data.optString("isbn").takeIf { it.isNotBlank() }
+        return raw?.let(IsbnNormalizer::normalizeToIsbn13)
     }
 
     /** Собирает черновик книги из ответа Читай-города. */
     private fun parseChitai(isbn: String, product: JSONObject, card: JSONObject?): BookDraft {
-        val source = card?.optJSONObject("data") ?: card ?: product
+        val productFields = ChitaiGorodLinkParser.productFields(product)
+        val source = card?.optJSONObject("data")?.let(ChitaiGorodLinkParser::productFields)
+            ?: card?.let(ChitaiGorodLinkParser::productFields)
+            ?: productFields
         val title = firstString(source, "title", "name")
-            ?: firstString(product, "title", "name")
+            ?: firstString(productFields, "title", "name")
             ?: ""
         val authors = stringList(source, "authors")
-            .ifEmpty { stringList(product, "authors") }
+            .ifEmpty { stringList(productFields, "authors") }
             .ifEmpty { listOfNotNull(firstString(source, "author", "authorName")) }
-        val publisher = firstString(source, "publisher", "publisherName", "publisher_brand")
-            ?: firstString(product, "publisher")
+        val publisher = namedValue(source, "publisher", "publisherName", "publisher_brand", "publisherBrand")
+            ?: namedValue(productFields, "publisher", "publisherName", "publisherBrand")
         val year = firstInt(source, "yearPublishing", "year", "publishedYear")
-            ?: firstInt(product, "yearPublishing", "year")
+            ?: firstInt(productFields, "yearPublishing", "year")
         val pages = firstInt(source, "pages", "pageCount", "pagesCount")
-        val cover = firstString(source, "image", "picture", "cover", "img")
-            ?: firstString(product, "image", "picture")
-        val series = firstString(source, "series", "seriesName")
-            ?: source.optJSONObject("series")?.optString("title")
+            ?: firstInt(productFields, "pages", "pageCount")
+        val cover = ChitaiGorodLinkParser.coverUrl(
+            firstString(source, "image", "picture", "originalPicture", "img")
+                ?: firstString(productFields, "image", "picture", "originalPicture"),
+        )
+        val series = namedValue(source, "series", "seriesName", "publisherSeries")
+            ?: namedValue(productFields, "series", "publisherSeries")
         val annotation = firstString(source, "description", "annotation")
         val ageRating = normalizeAge(
-            firstString(source, "ageRating", "age", "ageLimit", "restriction")
-                ?: firstString(product, "ageRating", "age"),
+            firstString(source, "ageRestrictions", "ageRating", "age", "ageLimit", "restriction")
+                ?: firstString(productFields, "ageRestrictions", "ageRating", "age"),
         )
         return BookDraft(
             isbn = isbn,
             title = title,
             authors = authors,
+            translators = stringList(source, "translator").ifEmpty { stringList(source, "translators") },
             publisher = publisher,
             year = year?.takeIf { it > 0 },
             languageCode = "ru",
@@ -406,6 +436,7 @@ class IsbnLookupRepository(
             builder.header("Accept-Language", "ru-RU,ru;q=0.9")
             builder.header("shop-brand", "chitaiGorod")
             builder.header("platform", "desktop")
+            chitaiAuthorization()?.let { builder.header("Authorization", it) }
         }
         client.newCall(builder.build()).execute().use { response ->
             if (!response.isSuccessful) return null
@@ -416,19 +447,38 @@ class IsbnLookupRepository(
     }
 
     /** Выбирает товар Читай-города с нужным ISBN. */
-    private fun findMatchingProduct(items: JSONArray, isbn: String): JSONObject? {
+    private fun findMatchingProduct(items: List<JSONObject>, isbn: String): JSONObject? {
         var fallback: JSONObject? = null
-        for (i in 0 until items.length()) {
-            val item = items.optJSONObject(i) ?: continue
+        items.forEach { item ->
             if (fallback == null) fallback = item
+            val fields = ChitaiGorodLinkParser.productFields(item)
             val candidate = sequenceOf(
                 item.optString("isbn"),
                 item.optString("isbn13"),
-                item.optJSONObject("attributes")?.optString("isbn"),
+                fields.optString("isbn"),
+                fields.optJSONArray("isbn")?.optString(0),
             ).mapNotNull { value -> value?.let(IsbnNormalizer::normalizeToIsbn13) }
             if (candidate.any { it == isbn }) return item
         }
         return fallback
+    }
+
+    /** Читает строку или название вложенного объекта. */
+    private fun namedValue(json: JSONObject, vararg keys: String): String? {
+        keys.forEach { key ->
+            json.optJSONObject(key)?.optString("title")?.takeIf { it.isNotBlank() && it != "null" }?.let { return it }
+            json.optJSONArray(key)?.optJSONObject(0)?.optString("title")?.takeIf { it.isNotBlank() }?.let { return it }
+            firstString(json, key)?.let { return it }
+        }
+        return null
+    }
+
+    /** Возвращает токен анонимной сессии Читай-города. */
+    private fun chitaiAuthorization(): String? {
+        val raw = chitaiCookies.cookieValue("access-token") ?: return null
+        val decoded = java.net.URLDecoder.decode(raw, Charsets.UTF_8.name()).trim()
+        if (decoded.isBlank()) return null
+        return if (decoded.startsWith("Bearer ")) decoded else "Bearer $decoded"
     }
 
     /** Читает первое непустое строковое поле JSON. */
@@ -467,7 +517,12 @@ class IsbnLookupRepository(
                 when (value) {
                     is String -> if (value.isNotBlank()) add(value)
                     is JSONObject -> {
-                        val name = value.optString("name").ifBlank { value.optString("title") }
+                        val composed = listOf(
+                            value.optString("firstName"),
+                            value.optString("middleName"),
+                            value.optString("lastName"),
+                        ).filter { it.isNotBlank() && it != "null" }.joinToString(" ")
+                        val name = composed.ifBlank { value.optString("name").ifBlank { value.optString("title") } }
                         if (name.isNotBlank()) add(name)
                     }
                 }
@@ -510,7 +565,7 @@ class IsbnLookupRepository(
     }
 }
 
-private class SimpleCookieJar : okhttp3.CookieJar {
+internal class SimpleCookieJar : okhttp3.CookieJar {
     private val store = mutableListOf<okhttp3.Cookie>()
 
     /** Сохраняет cookie из ответа. */
@@ -522,5 +577,10 @@ private class SimpleCookieJar : okhttp3.CookieJar {
     /** Отдаёт cookie для запроса. */
     override fun loadForRequest(url: okhttp3.HttpUrl): List<okhttp3.Cookie> {
         return store.filter { it.matches(url) }
+    }
+
+    /** Возвращает значение cookie по имени. */
+    fun cookieValue(name: String): String? {
+        return store.firstOrNull { it.name == name }?.value
     }
 }

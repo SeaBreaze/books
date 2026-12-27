@@ -63,4 +63,25 @@ class ChitaiGorodLinkParserTest {
         assertTrue(draft.coverUrl!!.contains("img-gorod.ru"))
         assertTrue(draft.annotation!!.isNotBlank())
     }
+
+    @Test
+    fun readsProductsFromNewSearchResponse() {
+        val json = org.json.JSONObject(
+            """
+            {
+              "data": {"type": "searchProductResult", "relationships": {"products": {"data": [{"id": "2756002", "type": "product"}]}}},
+              "included": [
+                {"type": "product", "id": "2756002", "attributes": {"title": "Будущее", "picture": "/pim/products/cover.jpg"}}
+              ]
+            }
+            """.trimIndent(),
+        )
+        val products = ChitaiGorodLinkParser.productsFromSearch(json)
+        assertEquals(1, products.size)
+        assertEquals("Будущее", ChitaiGorodLinkParser.productFields(products.first()).optString("title"))
+        assertEquals(
+            "https://content.img-gorod.ru/pim/products/cover.jpg",
+            ChitaiGorodLinkParser.coverUrl("/pim/products/cover.jpg"),
+        )
+    }
 }
