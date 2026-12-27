@@ -146,6 +146,8 @@ internal fun <T> MultiChoice(
     label: String,
     options: List<Pair<T, String>>,
     selected: Set<T>,
+    emptyLabel: String = "$label: любой",
+    showSelectedNames: Boolean = false,
     onChange: (Set<T>) -> Unit,
 ) {
     if (options.isEmpty()) return
@@ -163,7 +165,11 @@ internal fun <T> MultiChoice(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                if (selected.isEmpty()) "$label: любой" else "$label: ${selected.size}",
+                when {
+                    selected.isEmpty() -> emptyLabel
+                    showSelectedNames -> "$label: " + options.filter { it.first in selected }.joinToString { it.second }
+                    else -> "$label: ${selected.size}"
+                },
                 modifier = Modifier.weight(1f),
             )
             Icon(

@@ -240,7 +240,10 @@ internal fun DraftScreen(
     var language by remember(current.isbn) { mutableStateOf(current.languageCode.orEmpty()) }
     var series by remember(current.isbn) { mutableStateOf(current.seriesName.orEmpty()) }
     var location by remember { mutableStateOf("") }
-    var extraWorks by remember { mutableStateOf("") }
+    val bookAuthors = current.authors.map { it.trim() }.filter { it.isNotBlank() }
+    var works by remember(current.isbn) {
+        mutableStateOf(listOf(newWorkInput(current.title, bookAuthors, current.genres)))
+    }
     var genre by remember { mutableStateOf("") }
     var ageRating by remember(current.isbn) { mutableStateOf(current.ageRating.orEmpty()) }
     var flags by remember { mutableStateOf(RestrictionFlag.parse(current.restrictionFlags)) }
@@ -268,7 +271,7 @@ internal fun DraftScreen(
             onBusy = { contentsBusy = it },
             onMessage = { contentsMessage = it },
             onTitles = { titles ->
-                extraWorks = appendWorks(extraWorks, titles)
+                works = appendScannedWorks(works, titles, bookAuthors, current.genres, current.title)
                 contentsMessage = "Добавлено произведений: ${titles.size}"
                 scanningContents = false
             },
@@ -305,9 +308,10 @@ internal fun DraftScreen(
         CatalogLine("Жанр", current.genres.joinToString(", "))
         LocationMenu(location, locations) { location = it }
         WorksEditor(
-            worksText = extraWorks,
-            onWorksText = { extraWorks = it },
+            works = works,
+            bookAuthors = bookAuthors,
             message = contentsMessage,
+            onWorks = { works = it },
             onScan = {
                 if (hasCamera) scanningContents = true else cameraLauncher.launch(Manifest.permission.CAMERA)
             },
@@ -326,7 +330,7 @@ internal fun DraftScreen(
         }
         Button(
             onClick = {
-                vm.saveDraft(toWishlist, title, authors, translators, publisher, year, pages, language, series, location, extraWorks, genre, ageRating, flags, restrictionNote) { id ->
+                vm.saveDraft(toWishlist, title, authors, translators, publisher, year, pages, language, series, location, works, genre, ageRating, flags, restrictionNote) { id ->
                     if (toWishlist) onSavedWish(id) else onSavedShelf(id)
                 }
             },
@@ -363,8 +367,7 @@ internal fun BookScreen(
     var confirmDelete by remember(book.book.id) { mutableStateOf(false) }
     var shelfTitle by remember(book.book.id, book.book.title) { mutableStateOf(book.book.title) }
     var location by remember(book.book.id, book.book.location) { mutableStateOf(book.book.location.orEmpty()) }
-    var worksText by remember(book.book.id) { mutableStateOf("") }
-    var workTypes by remember(book.book.id) { mutableStateOf(book.works.associate { it.workId to it.workType }) }
+    var workRows by remember(book.book.id) { mutableStateOf(book.works.map { it.toWorkInput() }) }
     var scanningContents by remember(book.book.id) { mutableStateOf(false) }
     var contentsBusy by remember(book.book.id) { mutableStateOf(false) }
     var editMessage by remember(book.book.id) { mutableStateOf<String?>(null) }
@@ -387,7 +390,13 @@ internal fun BookScreen(
             onBusy = { contentsBusy = it },
             onMessage = { editMessage = it },
             onTitles = { titles ->
-                worksText = appendWorks(worksText, titles)
+                workRows = appendScannedWorks(
+                    workRows,
+                    titles,
+                    book.authors.map { it.name },
+                    book.works.flatMap { it.genres }.distinct(),
+                    book.book.title,
+                )
                 editMessage = "Добавлено произведений: ${titles.size}"
                 scanningContents = false
             },
@@ -403,10 +412,9 @@ internal fun BookScreen(
             if (!editing) {
                 IconButton(
                     onClick = {
-                        worksText = book.works.joinToString("\n") { it.title }
+                        workRows = book.works.map { it.toWorkInput() }
                         shelfTitle = book.book.title
                         location = book.book.location.orEmpty()
-                        workTypes = book.works.associate { it.workId to it.workType }
                         editing = true
                     },
                 ) {
@@ -442,16 +450,11 @@ internal fun BookScreen(
         if (editing) {
             OutlinedTextField(shelfTitle, { shelfTitle = it }, label = { Text("Название на полке") }, modifier = Modifier.fillMaxWidth())
             LocationMenu(location, locations) { location = it }
-            book.works.forEach { work ->
-                if (book.anthology) Text(work.title, fontWeight = FontWeight.Medium)
-                WorkTypeMenu(workTypes[work.workId] ?: work.workType) { type ->
-                    workTypes = workTypes + (work.workId to type)
-                }
-            }
             WorksEditor(
-                worksText = worksText,
-                onWorksText = { worksText = it },
+                works = workRows,
+                bookAuthors = book.authors.map { it.name },
                 message = null,
+                onWorks = { workRows = it },
                 onScan = {
                     if (hasCamera) scanningContents = true else cameraLauncher.launch(Manifest.permission.CAMERA)
                 },
@@ -476,9 +479,7 @@ internal fun BookScreen(
                             bookId,
                             shelfTitle,
                             location,
-                            worksText,
-                            book.authors.joinToString(", ") { it.name },
-                            workTypes,
+                            workRows,
                         )
                         editing = false
                     },
@@ -488,8 +489,7 @@ internal fun BookScreen(
                     onClick = {
                         shelfTitle = book.book.title
                         location = book.book.location.orEmpty()
-                        worksText = book.works.joinToString("\n") { it.title }
-                        workTypes = book.works.associate { it.workId to it.workType }
+                        workRows = book.works.map { it.toWorkInput() }
                         editMessage = null
                         editing = false
                     },
@@ -836,34 +836,96 @@ private fun formatReadingDate(millis: Long): String {
     return "%02d.%02d.%04d".format(date.dayOfMonth, date.monthValue, date.year)
 }
 
-/** Добавляет найденные названия к уже введённому списку произведений. */
-private fun appendWorks(current: String, titles: List<String>): String {
-    return (current.lines() + titles)
-        .map { it.trim() }
-        .filter { it.isNotBlank() }
-        .distinct()
-        .joinToString("\n")
+/** Собирает строку редактора для нового произведения. */
+private fun newWorkInput(title: String, authors: List<String>, genres: List<String>): app.homelibrary.domain.WorkInput {
+    return app.homelibrary.domain.WorkInput(
+        title = title,
+        authors = authors,
+        workType = WorkType.detect(title, genres) ?: WorkType.NOVEL,
+    )
 }
 
-/** Показывает список произведений, который можно править и дополнять сканированием. */
+/** Переводит произведение книги в строку редактора. */
+private fun WorkUi.toWorkInput(): app.homelibrary.domain.WorkInput {
+    return app.homelibrary.domain.WorkInput(
+        workId = workId,
+        title = title,
+        authors = authors.map { it.name },
+        workType = workType,
+    )
+}
+
+/** Добавляет отсканированные названия к списку произведений. */
+private fun appendScannedWorks(
+    current: List<app.homelibrary.domain.WorkInput>,
+    titles: List<String>,
+    authors: List<String>,
+    genres: List<String>,
+    starterTitle: String,
+): List<app.homelibrary.domain.WorkInput> {
+    val known = current.map { it.title.trim() }.filter { it.isNotBlank() }.toMutableSet()
+    val starterOnly = current.size == 1 && current.first().workId == null && current.first().title.trim() == starterTitle.trim()
+    val base = if (starterOnly) emptyList() else current
+    if (starterOnly) known.clear()
+    val added = titles.map { it.trim() }.filter { it.isNotBlank() && known.add(it) }.map { title ->
+        newWorkInput(title, authors, genres)
+    }
+    return base + added
+}
+
+/** Показывает список произведений: название, авторы и тип. */
 @Composable
 private fun WorksEditor(
-    worksText: String,
-    onWorksText: (String) -> Unit,
+    works: List<app.homelibrary.domain.WorkInput>,
+    bookAuthors: List<String>,
     message: String?,
+    onWorks: (List<app.homelibrary.domain.WorkInput>) -> Unit,
     onScan: () -> Unit,
 ) {
+    Text("Произведения", fontWeight = FontWeight.Medium)
     OutlinedButton(onClick = onScan, modifier = Modifier.fillMaxWidth()) {
         Text("Сканировать содержание")
     }
     message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-    OutlinedTextField(
-        worksText,
-        onWorksText,
-        label = { Text("Произведения, по одному в строке") },
+    works.forEachIndexed { index, work ->
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedTextField(
+                value = work.title,
+                onValueChange = { title ->
+                    onWorks(works.toMutableList().also { it[index] = work.copy(title = title) })
+                },
+                label = { Text("Название") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            val authorOptions = (bookAuthors + work.authors).distinct().map { it to it }
+            MultiChoice(
+                label = "Авторы",
+                options = authorOptions,
+                selected = work.authors.toSet(),
+                onChange = { selected ->
+                    onWorks(works.toMutableList().also { rows ->
+                        rows[index] = work.copy(authors = authorOptions.map { it.first }.filter { it in selected })
+                    })
+                },
+                emptyLabel = "Авторы",
+                showSelectedNames = true,
+            )
+            WorkTypeMenu(work.workType) { type ->
+                onWorks(works.toMutableList().also { it[index] = work.copy(workType = type) })
+            }
+            TextButton(onClick = { onWorks(works.filterIndexed { row, _ -> row != index }) }) {
+                Text("Убрать")
+            }
+        }
+    }
+    OutlinedButton(
+        onClick = { onWorks(works + newWorkInput("", bookAuthors, emptyList())) },
         modifier = Modifier.fillMaxWidth(),
-        minLines = 3,
-    )
+    ) { Text("Добавить произведение") }
 }
 
 /** Показывает камеру для съёмки страницы содержания. */

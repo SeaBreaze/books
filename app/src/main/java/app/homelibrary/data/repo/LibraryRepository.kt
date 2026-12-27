@@ -447,7 +447,7 @@ class LibraryRepository(
         languageCode: String?,
         seriesName: String?,
         location: String?,
-        extraWorks: List<String>,
+        extraWorks: List<app.homelibrary.domain.WorkInput>,
         genreName: String?,
         ageRating: String? = null,
         restrictionFlags: String? = null,
@@ -478,31 +478,43 @@ class LibraryRepository(
                     catalogPending = draft.catalogPending,
                 ),
             )
-            val authorIds = parsePeople(authorsText.ifBlank { draft.authors.joinToString(", ") })
-                .map { findOrCreateAuthor(it) }
             val translatorIds = parsePeople(translatorsText.ifBlank { draft.translators.joinToString(", ") })
                 .map { findOrCreateAuthor(it) }
-            val workTitles = extraWorks.map { it.trim() }.filter { it.isNotBlank() }.ifEmpty {
-                listOf(title.ifBlank { draft.title }.ifBlank { "Без названия" })
+            val workRows = extraWorks.filter { it.title.isNotBlank() }.ifEmpty {
+                listOf(
+                    app.homelibrary.domain.WorkInput(
+                        title = title.ifBlank { draft.title }.ifBlank { "Без названия" },
+                        authors = parsePeople(authorsText.ifBlank { draft.authors.joinToString(", ") }).map { person ->
+                            listOf(person.firstName, person.middleName, person.lastName).filter { !it.isNullOrBlank() }.joinToString(" ")
+                        },
+                        workType = WorkType.detect(title.ifBlank { draft.title }, draft.genres) ?: WorkType.NOVEL,
+                    ),
+                )
             }
             val genreIds = (listOfNotNull(genreName?.takeIf { it.isNotBlank() }) + draft.genres)
                 .map { it.trim() }
                 .filter { it.isNotBlank() }
                 .distinct()
                 .map { findOrCreateGenre(it) }
-            val workIds = workTitles.mapIndexed { index, workTitle ->
+            val workIds = workRows.mapIndexed { index, workRow ->
+                val workTitle = workRow.title.trim()
                 val workId = db.workDao().insert(
                     WorkEntity(
                         title = workTitle,
                         languageCode = languageCode,
-                        workType = WorkType.detect(workTitle, draft.genres) ?: WorkType.NOVEL,
+                        workType = workRow.workType.ifBlank { WorkType.detect(workTitle, draft.genres) ?: WorkType.NOVEL },
                         isTranslation = translatorIds.isNotEmpty(),
                         annotation = if (index == 0) draft.annotation else null,
-                        pageCount = if (workTitles.size == 1) pageCount else null,
+                        pageCount = if (workRows.size == 1) pageCount else null,
                     ),
                 )
+                val workAuthorIds = workRow.authors.map { it.trim() }.filter { it.isNotBlank() }.ifEmpty {
+                    parsePeople(authorsText.ifBlank { draft.authors.joinToString(", ") }).map { person ->
+                        listOf(person.firstName, person.middleName, person.lastName).filter { !it.isNullOrBlank() }.joinToString(" ")
+                    }
+                }.map { findOrCreateAuthor(parsePerson(it)) }
                 db.workDao().insertAuthors(
-                    authorIds.map { WorkAuthorEntity(workId, it, AuthorRole.AUTHOR) } +
+                    workAuthorIds.map { WorkAuthorEntity(workId, it, AuthorRole.AUTHOR) } +
                         translatorIds.map { WorkAuthorEntity(workId, it, AuthorRole.TRANSLATOR) },
                 )
                 if (genreIds.isNotEmpty()) {
@@ -515,7 +527,7 @@ class LibraryRepository(
                 )
                 workId
             }
-            val multiVolume = workIds.size == 1 && extraWorks.isEmpty() && title.contains("том", ignoreCase = true)
+            val multiVolume = workIds.size == 1 && title.contains("том", ignoreCase = true)
             db.bookDao().insertBookWorks(
                 workIds.mapIndexed { index, workId ->
                     BookWorkEntity(
@@ -659,27 +671,38 @@ class LibraryRepository(
         db.workDao().update(work.copy(workType = workType, updatedAt = System.currentTimeMillis()))
     }
 
-    /** Сохраняет список произведений книги в указанном порядке. */
-    suspend fun replaceBookWorks(bookId: Long, titles: List<String>, authorsText: String) {
-        val clean = titles.map { it.trim() }.filter { it.isNotBlank() }
+    /** Сохраняет список произведений книги: название, авторов, тип и порядок. */
+    suspend fun replaceBookWorks(bookId: Long, works: List<app.homelibrary.domain.WorkInput>) {
+        val clean = works.filter { it.title.isNotBlank() }
         if (clean.isEmpty()) return
         val links = db.bookDao().worksForBook(bookId)
         db.withTransaction {
-            clean.forEachIndexed { index, title ->
-                val link = links.getOrNull(index)
-                if (link == null) {
-                    insertWorkForBook(bookId, title, authorsText, index)
+            val kept = mutableSetOf<Long>()
+            clean.forEachIndexed { index, input ->
+                val existingId = input.workId?.takeIf { id -> links.any { it.workId == id } }
+                val workId = if (existingId == null) {
+                    insertWorkForBook(bookId, input, index)
                 } else {
-                    val work = db.workDao().getById(link.workId) ?: return@forEachIndexed
-                    if (work.title != title) {
-                        db.workDao().update(work.copy(title = title, updatedAt = System.currentTimeMillis()))
+                    val work = db.workDao().getById(existingId)
+                    if (work != null) {
+                        db.workDao().update(
+                            work.copy(
+                                title = input.title.trim(),
+                                workType = input.workType,
+                                updatedAt = System.currentTimeMillis(),
+                            ),
+                        )
                     }
+                    val link = links.first { it.workId == existingId }
                     if (link.position != index) {
-                        db.bookDao().insertBookWorks(listOf(link.copy(position = index)))
+                        db.bookDao().insertBookWorks(listOf(link.copy(position = index, updatedAt = System.currentTimeMillis())))
                     }
+                    replaceWorkAuthors(existingId, input.authors)
+                    existingId
                 }
+                kept += workId
             }
-            links.drop(clean.size).forEach { link ->
+            links.filter { it.workId !in kept }.forEach { link ->
                 db.bookDao().deleteBookWork(bookId, link.workId)
                 if (db.bookDao().booksForWork(link.workId).isEmpty()) {
                     db.workDao().delete(link.workId)
@@ -689,17 +712,27 @@ class LibraryRepository(
     }
 
     /** Добавляет одно произведение в книгу на указанную позицию. */
-    private suspend fun insertWorkForBook(bookId: Long, title: String, authorsText: String, position: Int) {
+    private suspend fun insertWorkForBook(bookId: Long, input: app.homelibrary.domain.WorkInput, position: Int): Long {
         val workId = db.workDao().insert(
             WorkEntity(
-                title = title.trim(),
-                workType = WorkType.detect(title, emptyList()) ?: WorkType.NOVEL,
+                title = input.title.trim(),
+                workType = input.workType.ifBlank { WorkType.detect(input.title, emptyList()) ?: WorkType.NOVEL },
             ),
         )
-        val authorIds = parsePeople(authorsText).map { findOrCreateAuthor(it) }
-        db.workDao().insertAuthors(authorIds.map { WorkAuthorEntity(workId, it, AuthorRole.AUTHOR) })
+        replaceWorkAuthors(workId, input.authors)
         db.bookDao().insertBookWorks(listOf(BookWorkEntity(bookId = bookId, workId = workId, position = position)))
         db.readingDao().insert(ReadingRecordEntity(workId = workId, status = ReadingStatus.NOT_STARTED))
+        return workId
+    }
+
+    /** Сохраняет авторов произведения и оставляет переводчиков. */
+    private suspend fun replaceWorkAuthors(workId: Long, authorNames: List<String>) {
+        val translators = db.workDao().authorsForWork(workId).filter { it.role == AuthorRole.TRANSLATOR }
+        db.workDao().clearAuthors(workId)
+        val authorIds = authorNames.map { it.trim() }.filter { it.isNotBlank() }.distinct().map { findOrCreateAuthor(parsePerson(it)) }
+        db.workDao().insertAuthors(
+            authorIds.map { WorkAuthorEntity(workId, it, AuthorRole.AUTHOR) } + translators,
+        )
     }
 
     /** Записывает в книгу поля карточки товара и снимает ожидание. */

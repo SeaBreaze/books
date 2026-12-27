@@ -230,7 +230,7 @@ class LibraryViewModel(
         language: String,
         seriesName: String,
         location: String,
-        extraWorks: String,
+        extraWorks: List<app.homelibrary.domain.WorkInput>,
         genre: String,
         ageRating: String,
         restrictionFlags: Set<String>,
@@ -239,7 +239,7 @@ class LibraryViewModel(
     ) {
         val current = draft.value ?: return
         viewModelScope.launch {
-            val extra = extraWorks.lines().map { it.trim() }.filter { it.isNotBlank() }
+            val extra = extraWorks.filter { it.title.isNotBlank() }
             val id = if (toWishlist) {
                 repository.saveDraftToWishlist(
                     draft = current,
@@ -342,15 +342,11 @@ class LibraryViewModel(
         bookId: Long,
         title: String,
         location: String,
-        worksText: String,
-        authorsText: String,
-        workTypes: Map<Long, String>,
+        works: List<app.homelibrary.domain.WorkInput>,
     ) {
         viewModelScope.launch {
             repository.updateShelfFields(bookId, title, location)
-            val titles = worksText.lines().map { it.trim() }.filter { it.isNotBlank() }
-            repository.replaceBookWorks(bookId, titles, authorsText)
-            workTypes.forEach { (workId, workType) -> repository.updateWorkType(workId, workType) }
+            repository.replaceBookWorks(bookId, works)
             selectedBook.value = loadBook(bookId)
         }
     }
