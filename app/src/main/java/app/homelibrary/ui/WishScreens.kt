@@ -132,7 +132,8 @@ internal fun WishScreen(vm: LibraryViewModel, onScan: () -> Unit, onItem: (Long)
                         coverUri = item.item.coverUri,
                         title = item.item.title,
                         authors = item.authors.ifBlank { item.publisher.orEmpty() },
-                        meta = item.item.ageRating,
+                        meta = null,
+                        ageRating = item.item.ageRating,
                         onClick = { onItem(item.item.id) },
                         footer = {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

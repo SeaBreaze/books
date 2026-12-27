@@ -41,6 +41,10 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.ViewAgenda
@@ -441,14 +445,17 @@ internal fun BookCard(
     onClick: () -> Unit,
     grid: Boolean = false,
     pending: Boolean = false,
+    ageRating: String? = null,
+    readingStatus: String? = null,
     footer: (@Composable () -> Unit)? = null,
 ) {
+    val authorLine = shortAuthors(authors)
     if (grid) {
         Column(Modifier.clickable(onClick = onClick)) {
-            Cover(coverUri, title, Modifier.fillMaxWidth().aspectRatio(0.68f))
+            CoverWithBadges(coverUri, title, Modifier.fillMaxWidth().aspectRatio(0.68f), ageRating, readingStatus)
             Spacer(Modifier.height(6.dp))
             BookTitle(title, pending)
-            if (authors.isNotBlank()) Text(authors, style = MaterialTheme.typography.bodySmall)
+            if (authorLine.isNotBlank()) Text(authorLine, style = MaterialTheme.typography.bodySmall)
             meta?.takeIf { it.isNotBlank() }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
             }
@@ -457,11 +464,11 @@ internal fun BookCard(
     } else {
         Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Cover(coverUri, title, Modifier.size(56.dp, 80.dp))
+                CoverWithBadges(coverUri, title, Modifier.size(84.dp, 120.dp), ageRating, readingStatus)
                 Column(Modifier.weight(1f)) {
                     BookTitle(title, pending)
-                    if (authors.isNotBlank()) {
-                        Text(authors.ifBlank { "Автор не указан" }, style = MaterialTheme.typography.bodySmall)
+                    if (authorLine.isNotBlank()) {
+                        Text(authorLine, style = MaterialTheme.typography.bodySmall)
                     }
                     meta?.takeIf { it.isNotBlank() }?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
@@ -473,6 +480,62 @@ internal fun BookCard(
     }
 }
 
+/** Показывает обложку и в правом верхнем углу возраст и статус. */
+@Composable
+private fun CoverWithBadges(
+    coverUri: String?,
+    title: String,
+    modifier: Modifier,
+    ageRating: String?,
+    readingStatus: String?,
+) {
+    Box(modifier) {
+        Cover(coverUri, title, Modifier.fillMaxSize())
+        Row(
+            Modifier.align(Alignment.TopEnd).padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ageRating?.takeIf { it.isNotBlank() }?.let { age ->
+                Text(
+                    age,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier
+                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                )
+            }
+            readingStatus?.let { status ->
+                Icon(
+                    imageVector = readingIcon(status),
+                    contentDescription = ReadingRules.label(status),
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier
+                        .background(MaterialTheme.colorScheme.primary, CircleShape)
+                        .padding(2.dp)
+                        .size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Возвращает пиктограмму статуса чтения. */
+private fun readingIcon(status: String) = when (status) {
+    ReadingStatus.READ -> Icons.Outlined.CheckCircle
+    ReadingStatus.READING -> Icons.AutoMirrored.Outlined.MenuBook
+    ReadingStatus.ABANDONED -> Icons.Outlined.RemoveCircleOutline
+    else -> Icons.Outlined.RadioButtonUnchecked
+}
+
+/** Оставляет двух авторов и заменяет остальных многоточием. */
+internal fun shortAuthors(authors: String): String {
+    val names = authors.split(",").map { it.trim() }.filter { it.isNotBlank() }
+    if (names.size <= 2) return names.joinToString(", ")
+    return names.take(2).joinToString(", ") + "…"
+}
+
 /** Показывает название книги и значок ожидания карточки. */
 @Composable
 private fun BookTitle(title: String, pending: Boolean) {
@@ -481,7 +544,7 @@ private fun BookTitle(title: String, pending: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(title, fontWeight = FontWeight.Medium, maxLines = 2, modifier = Modifier.weight(1f, fill = false))
+        Text(title, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f, fill = false))
         if (pending) {
             Icon(
                 Icons.Outlined.Schedule,

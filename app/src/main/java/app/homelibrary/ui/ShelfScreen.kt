@@ -205,12 +205,11 @@ internal fun ShelfScreen(
                         coverUri = item.book.coverUri,
                         title = item.book.title,
                         authors = item.authors,
-                        meta = listOfNotNull(
-                            item.lentTo?.let { "У $it" } ?: item.readingLabel,
-                            item.ageRating.takeIf { prefs.showAgeOnShelf },
-                        ).joinToString(" · "),
+                        meta = item.lentTo?.let { "У $it" },
                         grid = true,
                         pending = item.book.catalogPending,
+                        ageRating = item.ageRating.takeIf { prefs.showAgeOnShelf },
+                        readingStatus = item.readingStatus,
                         onClick = { onBook(item.book.id) },
                     )
                 }
@@ -223,12 +222,12 @@ internal fun ShelfScreen(
                         title = item.book.title,
                         authors = item.authors,
                         meta = listOfNotNull(
-                            item.readingLabel,
                             item.series,
                             item.lentTo?.let { "у $it" },
-                            item.ageRating.takeIf { prefs.showAgeOnShelf },
                         ).joinToString(" · "),
                         pending = item.book.catalogPending,
+                        ageRating = item.ageRating.takeIf { prefs.showAgeOnShelf },
+                        readingStatus = item.readingStatus,
                         onClick = { onBook(item.book.id) },
                     )
                 }

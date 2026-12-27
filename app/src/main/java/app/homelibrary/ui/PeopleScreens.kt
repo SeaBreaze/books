@@ -128,6 +128,7 @@ internal fun LentScreen(vm: LibraryViewModel, onBook: (Long) -> Unit) {
                         title = item.book.title,
                         authors = "",
                         meta = "${item.person.name} · с ${formatDate(item.loan.lentAt)}",
+                        ageRating = item.book.ageRating,
                         onClick = { onBook(item.book.id) },
                     )
                 }
@@ -243,6 +244,7 @@ internal fun PersonScreen(vm: LibraryViewModel, personId: Long, onBook: (Long) -
                         title = book.title,
                         authors = "",
                         meta = null,
+                        ageRating = book.ageRating,
                         onClick = { onBook(book.id) },
                     )
                 }
