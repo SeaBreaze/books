@@ -48,6 +48,7 @@ exports.save = (req, res, next) => {
     pageCount: req.body.pageCount || null,
     coverUrl: req.body.coverUrl || null,
     seriesName: req.body.seriesName || null,
+    genres: Array.isArray(req.body.genres) ? req.body.genres : [],
     annotation: req.body.annotation || null,
     ageRating: req.body.ageRating || null,
     restrictionFlags: req.body.restrictionFlags || null,

@@ -84,4 +84,17 @@ class ChitaiGorodLinkParserTest {
             ChitaiGorodLinkParser.coverUrl("/pim/products/cover.jpg"),
         )
     }
+
+    @Test
+    fun readsGenresFromCategoryChain() {
+        val json = org.json.JSONObject(
+            """
+            {"categoryChain":["Книги","Художественная литература","Фантастика","Научная фантастика"]}
+            """.trimIndent(),
+        )
+        assertEquals(
+            listOf("Художественная литература", "Фантастика", "Научная фантастика"),
+            ChitaiGorodLinkParser.genresFromProduct(json),
+        )
+    }
 }

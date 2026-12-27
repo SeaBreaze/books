@@ -443,6 +443,23 @@ object AgeRating {
     const val SIXTEEN = "16+"
     const val EIGHTEEN = "18+"
     val ALL = listOf(ZERO, SIX, TWELVE, SIXTEEN, EIGHTEEN)
+
+    /** Приводит возрастную маркировку к виду 0+, 6+, 12+, 16+ или 18+. */
+    fun normalize(raw: String?): String? {
+        val value = raw?.trim().orEmpty()
+        if (value.isBlank()) return null
+        ALL.sortedByDescending { it.length }.firstOrNull { rating ->
+            Regex("""(?<!\d)${Regex.escape(rating)}""").containsMatchIn(value)
+        }?.let { return it }
+        val digits = Regex("""(\d{1,2})""").find(value)?.groupValues?.get(1)?.toIntOrNull() ?: return null
+        return when {
+            digits <= 0 -> ZERO
+            digits <= 6 -> SIX
+            digits <= 12 -> TWELVE
+            digits <= 16 -> SIXTEEN
+            else -> EIGHTEEN
+        }
+    }
 }
 
 object RestrictionFlag {

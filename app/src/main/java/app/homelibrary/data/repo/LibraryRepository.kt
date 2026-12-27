@@ -460,7 +460,11 @@ class LibraryRepository(
             val workTitles = extraWorks.map { it.trim() }.filter { it.isNotBlank() }.ifEmpty {
                 listOf(title.ifBlank { draft.title }.ifBlank { "Без названия" })
             }
-            val genreId = genreName?.takeIf { it.isNotBlank() }?.let { findOrCreateGenre(it) }
+            val genreIds = (listOfNotNull(genreName?.takeIf { it.isNotBlank() }) + draft.genres)
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .map { findOrCreateGenre(it) }
             val workIds = workTitles.mapIndexed { index, workTitle ->
                 val workId = db.workDao().insert(
                     WorkEntity(
@@ -475,8 +479,10 @@ class LibraryRepository(
                     authorIds.map { WorkAuthorEntity(workId, it, AuthorRole.AUTHOR) } +
                         translatorIds.map { WorkAuthorEntity(workId, it, AuthorRole.TRANSLATOR) },
                 )
-                if (genreId != null) {
-                    db.workDao().insertGenres(listOf(app.homelibrary.data.db.WorkGenreEntity(workId, genreId)))
+                if (genreIds.isNotEmpty()) {
+                    db.workDao().insertGenres(genreIds.map { genreId ->
+                        app.homelibrary.data.db.WorkGenreEntity(workId, genreId)
+                    })
                 }
                 db.readingDao().insert(
                     ReadingRecordEntity(workId = workId, status = ReadingStatus.NOT_STARTED),
@@ -620,6 +626,13 @@ class LibraryRepository(
                     updatedAt = now,
                 ),
             )
+            if (db.workDao().genresForWork(work.id).isEmpty()) {
+                draft.genres.map { it.trim() }.filter { it.isNotBlank() }.distinct().forEach { name ->
+                    db.workDao().insertGenres(
+                        listOf(app.homelibrary.data.db.WorkGenreEntity(work.id, findOrCreateGenre(name))),
+                    )
+                }
+            }
             if (db.workDao().authorsForWork(work.id).isEmpty()) {
                 val authorIds = parsePeople(draft.authors.joinToString(", ")).map { findOrCreateAuthor(it) }
                 val translatorIds = parsePeople(draft.translators.joinToString(", ")).map { findOrCreateAuthor(it) }

@@ -47,6 +47,21 @@ object ChitaiGorodLinkParser {
         return product.optJSONObject("attributes") ?: product
     }
 
+    /** Достаёт жанры из карточки или ответа поиска Читай-города. */
+    fun genresFromProduct(json: JSONObject): List<String> {
+        val chain = titles(json.optJSONArray("categoryChain"))
+        if (chain.isNotEmpty()) return chain
+        val crumbs = buildList {
+            val rows = json.optJSONArray("breadcrumbs") ?: return@buildList
+            for (i in 0 until rows.length()) {
+                rows.optJSONObject(i)?.optString("title")?.let(::add)
+            }
+        }
+        if (crumbs.isNotEmpty()) return usefulGenres(crumbs)
+        val category = json.optJSONObject("category")?.optString("title").orEmpty()
+        return usefulGenres(listOf(category))
+    }
+
     /** Собирает адрес обложки Читай-города. */
     fun coverUrl(raw: String?): String? {
         val value = raw?.trim().orEmpty()
@@ -79,7 +94,7 @@ object ChitaiGorodLinkParser {
         val pages = topLevelNumber(json, "numberOfPages")
         val cover = topLevelString(json, "image") ?: firstJsonString(json, "image")
         val annotation = topLevelString(json, "description")
-        val age = normalizeAge(topLevelString(json, "typicalAgeRange"))
+        val age = AgeRating.normalize(topLevelString(json, "typicalAgeRange"))
         return BookDraft(
             isbn = isbn,
             title = title,
@@ -90,6 +105,7 @@ object ChitaiGorodLinkParser {
             coverUrl = cover,
             annotation = annotation,
             ageRating = age,
+            genres = genresFromHtml(raw),
             restrictionFlags = RestrictionParser.parse(annotation),
             source = "chitai-gorod",
         )
@@ -353,6 +369,32 @@ object ChitaiGorodLinkParser {
         return null
     }
 
+    /** Читает жанр из JSON-LD, если он там указан. */
+    private fun genresFromHtml(raw: String): List<String> {
+        val genre = topLevelString(raw, "genre") ?: return emptyList()
+        return usefulGenres(genre.split(",", ";"))
+    }
+
+    /** Оставляет названия жанров без служебного раздела «Книги». */
+    private fun usefulGenres(values: List<String>): List<String> {
+        return values.map { it.trim() }.filter { it.isNotBlank() && !it.equals("Книги", ignoreCase = true) }.distinct()
+    }
+
+    /** Читает строки или названия из JSON-массива. */
+    private fun titles(array: JSONArray?): List<String> {
+        if (array == null) return emptyList()
+        return usefulGenres(
+            buildList {
+                for (i in 0 until array.length()) {
+                    when (val value = array.opt(i)) {
+                        is String -> add(value)
+                        is JSONObject -> add(value.optString("title"))
+                    }
+                }
+            },
+        )
+    }
+
     /** Собирает JSON-объекты из массива. */
     private fun objects(array: JSONArray): List<JSONObject> {
         return buildList {
@@ -374,18 +416,4 @@ object ChitaiGorodLinkParser {
             .trim()
     }
 
-    /** Приводит возрастную маркировку к виду 0+, 6+, 12+, 16+ или 18+. */
-    private fun normalizeAge(raw: String?): String? {
-        val value = raw?.trim().orEmpty()
-        if (value.isBlank()) return null
-        AgeRating.ALL.firstOrNull { value.contains(it) }?.let { return it }
-        val digits = Regex("""(\d{1,2})""").find(value)?.groupValues?.get(1)?.toIntOrNull() ?: return null
-        return when {
-            digits <= 0 -> AgeRating.ZERO
-            digits <= 6 -> AgeRating.SIX
-            digits <= 12 -> AgeRating.TWELVE
-            digits <= 16 -> AgeRating.SIXTEEN
-            else -> AgeRating.EIGHTEEN
-        }
-    }
 }

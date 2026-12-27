@@ -11,6 +11,7 @@ data class BookDraft(
     val pageCount: Int? = null,
     val coverUrl: String? = null,
     val seriesName: String? = null,
+    val genres: List<String> = emptyList(),
     val annotation: String? = null,
     val ageRating: String? = null,
     val restrictionFlags: String? = null,

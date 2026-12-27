@@ -233,10 +233,14 @@ class IsbnLookupRepository(
         val series = namedValue(source, "series", "seriesName", "publisherSeries")
             ?: namedValue(productFields, "series", "publisherSeries")
         val annotation = firstString(source, "description", "annotation")
-        val ageRating = normalizeAge(
+        val ageRating = AgeRating.normalize(
             firstString(source, "ageRestrictions", "ageRating", "age", "ageLimit", "restriction")
-                ?: firstString(productFields, "ageRestrictions", "ageRating", "age"),
+                ?: characteristicValue(source, "ageRestriction")
+                ?: firstString(productFields, "ageRestrictions", "ageRating", "age")
+                ?: characteristicValue(productFields, "ageRestriction"),
         )
+        val genres = ChitaiGorodLinkParser.genresFromProduct(source)
+            .ifEmpty { ChitaiGorodLinkParser.genresFromProduct(productFields) }
         return BookDraft(
             isbn = isbn,
             title = title,
@@ -248,6 +252,7 @@ class IsbnLookupRepository(
             pageCount = pages,
             coverUrl = cover,
             seriesName = series,
+            genres = genres,
             annotation = annotation,
             ageRating = ageRating,
             restrictionFlags = RestrictionParser.parse(listOfNotNull(annotation, source.toString()).joinToString("\n")),
@@ -530,19 +535,16 @@ class IsbnLookupRepository(
         }
     }
 
-    /** Приводит возрастную маркировку к виду 0+, 6+, 12+, 16+ или 18+. */
-    private fun normalizeAge(raw: String?): String? {
-        val value = raw?.trim().orEmpty()
-        if (value.isBlank()) return null
-        AgeRating.ALL.firstOrNull { value.contains(it) }?.let { return it }
-        val digits = Regex("""(\d{1,2})""").find(value)?.groupValues?.get(1)?.toIntOrNull() ?: return null
-        return when {
-            digits <= 0 -> AgeRating.ZERO
-            digits <= 6 -> AgeRating.SIX
-            digits <= 12 -> AgeRating.TWELVE
-            digits <= 16 -> AgeRating.SIXTEEN
-            else -> AgeRating.EIGHTEEN
+    /** Читает значение характеристики товара по коду поля. */
+    private fun characteristicValue(json: JSONObject, itemprop: String): String? {
+        val items = json.optJSONArray("characteristics") ?: return null
+        for (i in 0 until items.length()) {
+            val row = items.optJSONObject(i) ?: continue
+            if (row.optString("itemprop") != itemprop) continue
+            val value = row.optJSONArray("items")?.optJSONObject(0)?.optString("value")
+            if (!value.isNullOrBlank() && value != "null") return value
         }
+        return null
     }
 
     /** Переводит трёхбуквенный код языка в двухбуквенный. */

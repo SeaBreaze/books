@@ -237,6 +237,7 @@ internal fun DraftScreen(
         CatalogLine("Страниц", pages)
         CatalogLine("Язык", language)
         CatalogLine("Серия", series)
+        CatalogLine("Жанр", current.genres.joinToString(", "))
         LocationMenu(location, locations) { location = it }
         Text("Возрастная маркировка, 436-ФЗ")
         Text(ageRating.ifBlank { "Нет данных издательства" })

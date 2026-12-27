@@ -49,6 +49,7 @@ class CatalogClient(
                 .put("pageCount", draft.pageCount)
                 .put("coverUrl", draft.coverUrl)
                 .put("seriesName", draft.seriesName)
+                .put("genres", JSONArray(draft.genres))
                 .put("annotation", draft.annotation)
                 .put("ageRating", draft.ageRating)
                 .put("restrictionFlags", draft.restrictionFlags)
@@ -77,6 +78,7 @@ class CatalogClient(
             pageCount = json.optInt("pageCount").takeIf { it > 0 },
             coverUrl = json.optString("coverUrl").ifBlank { null },
             seriesName = json.optString("seriesName").ifBlank { null },
+            genres = strings(json.optJSONArray("genres")),
             annotation = json.optString("annotation").ifBlank { null },
             ageRating = json.optString("ageRating").ifBlank { null },
             restrictionFlags = json.optString("restrictionFlags").ifBlank { null },

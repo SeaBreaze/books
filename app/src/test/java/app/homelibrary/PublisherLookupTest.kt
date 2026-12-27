@@ -62,7 +62,8 @@ class PublisherLookupTest {
             </head><body>
             ISBN 978-5-17-181069-6
             Страниц:&nbsp;<b>512</b>
-            Возрастное ограничение 18+
+            Возрастное ограничение 16+
+            Для детей 6+
             Книга содержит нецензурную брань
             </body></html>
         """.trimIndent()
@@ -70,7 +71,7 @@ class PublisherLookupTest {
         assertEquals("9785171810696", draft.isbn)
         assertEquals("Под дубом. Книга 1 (новелла)", draft.title)
         assertEquals(512, draft.pageCount)
-        assertEquals("18+", draft.ageRating)
+        assertEquals("16+", draft.ageRating)
         assertEquals("profanity", draft.restrictionFlags)
         assertEquals("publisher", draft.source)
     }

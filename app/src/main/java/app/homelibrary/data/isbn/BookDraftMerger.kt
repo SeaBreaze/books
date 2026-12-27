@@ -16,6 +16,7 @@ object BookDraftMerger {
             pageCount = publisher.pageCount ?: base.pageCount,
             coverUrl = publisher.coverUrl ?: base.coverUrl,
             seriesName = publisher.seriesName ?: base.seriesName,
+            genres = publisher.genres.ifEmpty { base.genres },
             annotation = longer(publisher.annotation, base.annotation),
             ageRating = publisher.ageRating ?: base.ageRating,
             restrictionFlags = publisher.restrictionFlags ?: base.restrictionFlags,

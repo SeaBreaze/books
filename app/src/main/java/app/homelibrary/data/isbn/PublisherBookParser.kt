@@ -34,6 +34,7 @@ object PublisherBookParser {
             pageCount = pages,
             coverUrl = absolutize(cover, html),
             seriesName = series,
+            genres = fromLd?.genres.orEmpty(),
             annotation = annotation,
             ageRating = age,
             restrictionFlags = RestrictionParser.parse(listOfNotNull(annotation, html).joinToString("\n")),
@@ -109,7 +110,8 @@ object PublisherBookParser {
             pageCount = firstJsonNumber(json, "numberOfPages"),
             coverUrl = firstJsonString(json, "image") ?: firstJsonArrayString(json, "image"),
             annotation = firstJsonString(json, "description"),
-            ageRating = normalizeAge(firstJsonString(json, "typicalAgeRange")),
+            ageRating = AgeRating.normalize(firstJsonString(json, "typicalAgeRange")),
+            genres = listOfNotNull(firstJsonString(json, "genre")?.trim()?.ifBlank { null }),
             languageCode = firstJsonString(json, "inLanguage") ?: "ru",
             source = "publisher",
         )
@@ -145,9 +147,8 @@ object PublisherBookParser {
 
     /** Достаёт возрастную маркировку из HTML. */
     private fun ageFromHtml(html: String): String? {
-        AgeRating.ALL.firstOrNull { html.contains(it) }?.let { return it }
-        return normalizeAge(
-            Regex("""Возрастн[а-я]* ограничени[ея][^0-9]{0,20}(\d{1,2}\+)""", RegexOption.IGNORE_CASE)
+        return AgeRating.normalize(
+            Regex("""Возрастн[а-я]*\s+ограничени[ея][^0-9]{0,40}(\d{1,2}\+)""", RegexOption.IGNORE_CASE)
                 .find(html)?.groupValues?.get(1),
         )
     }
@@ -246,18 +247,4 @@ object PublisherBookParser {
         return match.value
     }
 
-    /** Приводит возрастную маркировку к виду 0+, 6+, 12+, 16+ или 18+. */
-    private fun normalizeAge(raw: String?): String? {
-        val value = raw?.trim().orEmpty()
-        if (value.isBlank()) return null
-        AgeRating.ALL.firstOrNull { value.contains(it) }?.let { return it }
-        val digits = Regex("""(\d{1,2})""").find(value)?.groupValues?.get(1)?.toIntOrNull() ?: return null
-        return when {
-            digits <= 0 -> AgeRating.ZERO
-            digits <= 6 -> AgeRating.SIX
-            digits <= 12 -> AgeRating.TWELVE
-            digits <= 16 -> AgeRating.SIXTEEN
-            else -> AgeRating.EIGHTEEN
-        }
-    }
 }
