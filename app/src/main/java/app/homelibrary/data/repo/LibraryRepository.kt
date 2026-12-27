@@ -667,6 +667,43 @@ class LibraryRepository(
         upsertReading(workId = null, bookId = bookId, status = status, existing = db.readingDao().latestForBook(bookId))
     }
 
+    /** Сохраняет необязательные даты чтения произведения. */
+    suspend fun setWorkReadingDates(workId: Long, startedAt: Long?, finishedAt: Long?) {
+        saveReadingDates(db.readingDao().latestForWork(workId), workId, null, startedAt, finishedAt)
+    }
+
+    /** Сохраняет необязательные даты чтения книги. */
+    suspend fun setBookReadingDates(bookId: Long, startedAt: Long?, finishedAt: Long?) {
+        saveReadingDates(db.readingDao().latestForBook(bookId), null, bookId, startedAt, finishedAt)
+    }
+
+    /** Записывает даты чтения в существующую или новую запись. */
+    private suspend fun saveReadingDates(
+        existing: ReadingRecordEntity?,
+        workId: Long?,
+        bookId: Long?,
+        startedAt: Long?,
+        finishedAt: Long?,
+    ) {
+        val now = System.currentTimeMillis()
+        if (existing == null) {
+            db.readingDao().insert(
+                ReadingRecordEntity(
+                    workId = workId,
+                    bookId = bookId,
+                    status = ReadingStatus.READ,
+                    startedAt = startedAt,
+                    finishedAt = finishedAt,
+                    updatedAt = now,
+                ),
+            )
+        } else {
+            db.readingDao().update(
+                existing.copy(startedAt = startedAt, finishedAt = finishedAt, updatedAt = now),
+            )
+        }
+    }
+
     /** Добавляет произведение в существующую книгу. */
     suspend fun addWorkToBook(bookId: Long, title: String, authorsText: String) {
         db.withTransaction {
@@ -743,16 +780,16 @@ class LibraryRepository(
                     workId = workId,
                     bookId = bookId,
                     status = status,
-                    startedAt = if (status != ReadingStatus.NOT_STARTED) now else null,
-                    finishedAt = if (status == ReadingStatus.READ) now else null,
+                    startedAt = null,
+                    finishedAt = null,
                 ),
             )
         } else {
             db.readingDao().update(
                 existing.copy(
                     status = status,
-                    startedAt = existing.startedAt ?: if (status != ReadingStatus.NOT_STARTED) now else null,
-                    finishedAt = if (status == ReadingStatus.READ) now else existing.finishedAt,
+                    startedAt = if (status == ReadingStatus.NOT_STARTED) null else existing.startedAt,
+                    finishedAt = if (status == ReadingStatus.READ) existing.finishedAt else null,
                     updatedAt = now,
                 ),
             )

@@ -301,6 +301,22 @@ class LibraryViewModel(
         }
     }
 
+    /** Сохраняет даты чтения произведения и обновляет карточку книги. */
+    fun setWorkReadingDates(bookId: Long, workId: Long, startedAt: Long?, finishedAt: Long?) {
+        viewModelScope.launch {
+            repository.setWorkReadingDates(workId, startedAt, finishedAt)
+            selectedBook.value = loadBook(bookId)
+        }
+    }
+
+    /** Сохраняет даты чтения тома и обновляет карточку книги. */
+    fun setBookReadingDates(bookId: Long, startedAt: Long?, finishedAt: Long?) {
+        viewModelScope.launch {
+            repository.setBookReadingDates(bookId, startedAt, finishedAt)
+            selectedBook.value = loadBook(bookId)
+        }
+    }
+
     /** Добавляет произведение в книгу и обновляет карточку. */
     fun addWork(bookId: Long, title: String, authorsText: String) {
         viewModelScope.launch {

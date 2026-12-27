@@ -59,6 +59,7 @@ import androidx.compose.material3.InputChip
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,6 +67,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -110,6 +113,8 @@ import app.homelibrary.data.auth.AuthSession
 import app.homelibrary.data.auth.AuthStore
 import app.homelibrary.data.repo.LibraryRepository
 import app.homelibrary.data.contents.ContentsOcr
+import java.time.Instant
+import java.time.ZoneOffset
 import app.homelibrary.data.contents.ContentsParser
 import app.homelibrary.ui.scan.ContentsCamera
 import app.homelibrary.ui.scan.IsbnCameraPreview
@@ -425,9 +430,19 @@ internal fun BookScreen(
         book.book.restrictionNote?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         if (book.multiVolume) {
             StatusMenu(book.readingStatus) { vm.setVolumeStatus(bookId, it) }
+            if (book.readingStatus == ReadingStatus.READ) {
+                ReadingDates(book.startedAt, book.finishedAt) { started, finished ->
+                    vm.setBookReadingDates(bookId, started, finished)
+                }
+            }
         } else if (!book.anthology) {
             book.works.firstOrNull()?.let { work ->
                 StatusMenu(work.status) { vm.setWorkStatus(bookId, work.workId, it) }
+                if (work.status == ReadingStatus.READ) {
+                    ReadingDates(work.startedAt, work.finishedAt) { started, finished ->
+                        vm.setWorkReadingDates(bookId, work.workId, started, finished)
+                    }
+                }
             }
         }
         if (!book.anthology) {
@@ -447,6 +462,7 @@ internal fun BookScreen(
                     showReading = book.anthology,
                     onAuthor = onAuthor,
                     onStatus = { vm.setWorkStatus(bookId, work.workId, it) },
+                    onDates = { started, finished -> vm.setWorkReadingDates(bookId, work.workId, started, finished) },
                     onRate = { criterionId, score -> vm.setRating(bookId, work.workId, criterionId, score) },
                     onImpression = { vm.addImpression(bookId, work.workId, it) },
                     onEditImpression = { id, text -> vm.updateImpression(bookId, id, text) },
@@ -501,6 +517,7 @@ internal fun WorkBlock(
     showReading: Boolean,
     onAuthor: (Long) -> Unit,
     onStatus: (String) -> Unit,
+    onDates: (Long?, Long?) -> Unit,
     onRate: (Long, Int) -> Unit,
     onImpression: (String) -> Unit,
     onEditImpression: (Long, String) -> Unit,
@@ -532,7 +549,8 @@ internal fun WorkBlock(
         }
         if (showAnnotation) work.annotation?.let { ExpandableText(it) }
         if (showReading) StatusMenu(work.status, onStatus)
-        if (work.status == ReadingStatus.READ) {
+        if (showReading && work.status == ReadingStatus.READ) {
+            ReadingDates(work.startedAt, work.finishedAt, onDates)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Оценки", fontWeight = FontWeight.Medium)
                 IconButton(onClick = { editingDiary = !editingDiary }) {
@@ -557,7 +575,9 @@ internal fun WorkBlock(
                     }
                 }
             }
-            Text("Впечатления", fontWeight = FontWeight.Medium)
+            if (work.impressions.isNotEmpty()) {
+                Text("Впечатления", fontWeight = FontWeight.Medium)
+            }
             work.impressions.forEach { item ->
                 if (editingDiary && editingImpressionId == item.id) {
                     OutlinedTextField(impression, { impression = it }, label = { Text("Впечатление") }, modifier = Modifier.fillMaxWidth())
@@ -595,7 +615,9 @@ internal fun WorkBlock(
                     }
                 }) { Text("Сохранить впечатление") }
             }
-            Text("Цитаты", fontWeight = FontWeight.Medium)
+            if (work.quotes.isNotEmpty()) {
+                Text("Цитаты", fontWeight = FontWeight.Medium)
+            }
             work.quotes.forEach { quoteItem ->
                 if (editingDiary && editingQuoteId == quoteItem.id) {
                     OutlinedTextField(quote, { quote = it }, label = { Text("Цитата") }, modifier = Modifier.fillMaxWidth())
@@ -667,6 +689,55 @@ internal fun AuthorScreen(vm: LibraryViewModel, authorId: Long, onBook: (Long) -
             Text(book.title, modifier = Modifier.clickable { onBook(book.id) }, color = MaterialTheme.colorScheme.primary)
         }
     }
+}
+
+/** Показывает необязательные даты начала и окончания чтения. */
+@Composable
+private fun ReadingDates(
+    startedAt: Long?,
+    finishedAt: Long?,
+    onChange: (Long?, Long?) -> Unit,
+) {
+    DateChoice("Дата начала", startedAt) { onChange(it, finishedAt) }
+    DateChoice("Дата окончания", finishedAt) { onChange(startedAt, it) }
+}
+
+/** Показывает одну необязательную дату чтения и открывает календарь. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DateChoice(label: String, value: Long?, onChange: (Long?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { open = true }) {
+            Text(value?.let { "$label: ${formatReadingDate(it)}" } ?: label)
+        }
+        if (value != null) {
+            TextButton(onClick = { onChange(null) }) { Text("Убрать") }
+        }
+    }
+    if (open) {
+        val picker = rememberDatePickerState(initialSelectedDateMillis = value)
+        DatePickerDialog(
+            onDismissRequest = { open = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        picker.selectedDateMillis?.let(onChange)
+                        open = false
+                    },
+                ) { Text("Выбрать") }
+            },
+            dismissButton = { TextButton(onClick = { open = false }) { Text("Отмена") } },
+        ) {
+            DatePicker(state = picker)
+        }
+    }
+}
+
+/** Показывает дату чтения в виде дня, месяца и года. */
+private fun formatReadingDate(millis: Long): String {
+    val date = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+    return "%02d.%02d.%04d".format(date.dayOfMonth, date.monthValue, date.year)
 }
 
 /** Показывает первых трёх авторов и раскрывает остальных. */

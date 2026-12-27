@@ -80,6 +80,8 @@ data class WorkUi(
     val ratings: List<RatingUi>,
     val impressions: List<ImpressionUi>,
     val quotes: List<QuoteEntity>,
+    val startedAt: Long? = null,
+    val finishedAt: Long? = null,
 )
 
 /** Полная карточка книги для экрана издания. */
@@ -98,6 +100,8 @@ data class BookUi(
     val multiVolume: Boolean,
     val readingLabel: String,
     val readingStatus: String,
+    val startedAt: Long? = null,
+    val finishedAt: Long? = null,
     val holder: PersonEntity?,
     val history: List<Pair<LoanEntity, PersonEntity?>>,
 )

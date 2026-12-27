@@ -207,6 +207,7 @@ internal suspend fun loadBookUi(repository: LibraryRepository, bookId: Long): Bo
         repository.seriesEntries(id).mapNotNull { it.bookId }.distinct().mapNotNull { repository.getBook(it) }
     }.orEmpty()
     val status = ReadingRules.bookStatus(bookId, bookLinks, allLinks.ifEmpty { bookLinks }, records)
+    val bookReading = records.filter { it.bookId == bookId }.maxByOrNull { it.id }
     val anthology = bookLinks.size > 1
     val multiVolume = ReadingRules.bookIsMultiVolume(bookLinks, allLinks)
     val publisherEntity = book.publisherId?.let { repository.getPublisher(it) }
@@ -225,6 +226,8 @@ internal suspend fun loadBookUi(repository: LibraryRepository, bookId: Long): Bo
         multiVolume = multiVolume && !anthology,
         readingLabel = ReadingRules.label(status),
         readingStatus = status,
+        startedAt = bookReading?.startedAt,
+        finishedAt = bookReading?.finishedAt,
         holder = null,
         history = emptyList(),
     )
@@ -274,6 +277,7 @@ private suspend fun loadWorkUi(
         .mapNotNull { repository.getAuthor(it.authorId) }
         .joinToString(", ") { displayName(it) }
     val status = ReadingRules.workStatus(work.id, allLinks.ifEmpty { bookLinks }, records)
+    val workReading = records.filter { it.workId == work.id }.maxByOrNull { it.id }
     val genreNames = repository.genresForWork(work.id).mapNotNull { repository.getGenre(it.genreId)?.name }
     val ratings = repository.ratingsForWork(work.id)
     val criteria = repository.criteria()
@@ -312,6 +316,8 @@ private suspend fun loadWorkUi(
         },
         impressions = impressions,
         quotes = repository.quotesForWork(work.id),
+        startedAt = workReading?.startedAt,
+        finishedAt = workReading?.finishedAt,
     )
 }
 
