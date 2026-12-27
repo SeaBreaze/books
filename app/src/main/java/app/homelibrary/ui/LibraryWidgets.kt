@@ -103,6 +103,7 @@ import androidx.navigation.compose.rememberNavController
 import app.homelibrary.data.db.AgeRating
 import app.homelibrary.data.db.BookFormat
 import app.homelibrary.data.db.ReadingStatus
+import app.homelibrary.domain.ReadingRules
 import app.homelibrary.data.db.RestrictionFlag
 import app.homelibrary.data.auth.AuthMode
 import app.homelibrary.data.auth.AuthSession
@@ -230,13 +231,37 @@ internal fun <T> ChoiceMenu(
     }
 }
 
-/** Показывает кнопки статуса чтения. */
+/** Показывает статус чтения раскрывающимся списком. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun StatusButtons(onStatus: (String) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(onClick = { onStatus(ReadingStatus.READING) }) { Text("Читаю") }
-        TextButton(onClick = { onStatus(ReadingStatus.READ) }) { Text("Прочитано") }
-        TextButton(onClick = { onStatus(ReadingStatus.NOT_STARTED) }) { Text("Не начато") }
+internal fun StatusMenu(status: String, onStatus: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val options = buildList {
+        add(ReadingStatus.NOT_STARTED to "Не начато")
+        add(ReadingStatus.READING to "Читаю")
+        add(ReadingStatus.READ to "Прочитано")
+        if (status == ReadingStatus.ABANDONED) add(ReadingStatus.ABANDONED to "Брошено")
+    }
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+        OutlinedTextField(
+            value = options.firstOrNull { it.first == status }?.second ?: ReadingRules.label(status),
+            onValueChange = {},
+            readOnly = true,
+            label = { Text("Статус") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { (value, name) ->
+                DropdownMenuItem(
+                    text = { Text(name) },
+                    onClick = {
+                        onStatus(value)
+                        expanded = false
+                    },
+                )
+            }
+        }
     }
 }
 

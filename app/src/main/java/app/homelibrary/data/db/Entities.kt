@@ -411,9 +411,40 @@ object WorkType {
     const val NOVEL = "novel"
     const val NOVELLA = "novella"
     const val STORY = "story"
+    const val TALE = "tale"
+    const val FAIRY = "fairy"
     const val PLAY = "play"
     const val POEM = "poem"
     const val ESSAY = "essay"
+
+    /** Возвращает русское название типа произведения. */
+    fun label(code: String): String = when (code) {
+        NOVEL -> "роман"
+        NOVELLA -> "новелла"
+        STORY -> "рассказ"
+        TALE -> "повесть"
+        FAIRY -> "сказка"
+        PLAY -> "пьеса"
+        POEM -> "поэма"
+        ESSAY -> "эссе"
+        else -> code
+    }
+
+    /** Определяет тип произведения по названию и жанрам. */
+    fun detect(title: String, genres: List<String>): String? {
+        val words = (listOf(title) + genres).joinToString(" ").lowercase().split(Regex("[^\\p{L}]+")).filter { it.isNotBlank() }
+        return when {
+            words.any { it.startsWith("сказк") } -> FAIRY
+            words.any { it.startsWith("поэм") } -> POEM
+            words.any { it.startsWith("рассказ") } -> STORY
+            words.any { it.startsWith("новелл") } -> NOVELLA
+            words.any { it.startsWith("повест") } -> TALE
+            words.any { it.startsWith("пьес") } -> PLAY
+            words.any { it == "эссе" } -> ESSAY
+            words.any { it.startsWith("роман") && !it.startsWith("романти") } -> NOVEL
+            else -> null
+        }
+    }
 }
 
 object BookFormat {

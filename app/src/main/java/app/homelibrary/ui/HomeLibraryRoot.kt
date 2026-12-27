@@ -125,6 +125,7 @@ internal object Routes {
     const val Lend = "lend/{id}"
     const val Author = "author/{id}"
     const val Series = "series/{id}"
+    const val Publisher = "publisher/{id}"
     const val Profile = "profile"
     const val Settings = "settings"
     const val WishItem = "wish/{id}"
@@ -284,6 +285,7 @@ fun HomeLibraryRoot(
                         nav.tab(Routes.Shelf)
                     },
                     onBook = { nav.navigate("book/$it") },
+                    onPublisher = { nav.navigate("publisher/$it") },
                 )
             }
             composable(Routes.Person) { entry ->
@@ -304,6 +306,10 @@ fun HomeLibraryRoot(
             composable(Routes.Series) { entry ->
                 val id = entry.arguments?.getString("id")?.toLongOrNull() ?: return@composable
                 SeriesScreen(vm, id, onBook = { nav.navigate("book/$it") })
+            }
+            composable(Routes.Publisher) { entry ->
+                val id = entry.arguments?.getString("id")?.toLongOrNull() ?: return@composable
+                PublisherScreen(vm, id, onBook = { nav.navigate("book/$it") })
             }
         }
     }

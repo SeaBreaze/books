@@ -36,6 +36,8 @@ import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.QrCodeScanner
@@ -88,6 +90,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -101,6 +104,7 @@ import app.homelibrary.data.db.AgeRating
 import app.homelibrary.data.db.BookFormat
 import app.homelibrary.data.db.ReadingStatus
 import app.homelibrary.data.db.RestrictionFlag
+import app.homelibrary.data.db.WorkType
 import app.homelibrary.data.auth.AuthMode
 import app.homelibrary.data.auth.AuthSession
 import app.homelibrary.data.auth.AuthStore
@@ -354,6 +358,7 @@ internal fun BookScreen(
     onAuthor: (Long) -> Unit,
     onSeries: (Long) -> Unit,
     onBook: (Long) -> Unit,
+    onPublisher: (Long) -> Unit,
 ) {
     val details by vm.selectedBook.collectAsStateWithLifecycle()
     val lent by vm.lentItems.collectAsStateWithLifecycle()
@@ -365,82 +370,94 @@ internal fun BookScreen(
         return
     }
     val holder = lent.firstOrNull { it.book.id == bookId }
-    val uriHandler = LocalUriHandler.current
+    var editing by remember(book.book.id) { mutableStateOf(false) }
     var shelfTitle by remember(book.book.id, book.book.title) { mutableStateOf(book.book.title) }
     var location by remember(book.book.id, book.book.location) { mutableStateOf(book.book.location.orEmpty()) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            IconButton(onClick = { editing = !editing }) {
+                Icon(Icons.Outlined.Edit, contentDescription = "Редактировать")
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Cover(book.book.coverUri, book.book.title, Modifier.size(108.dp, 156.dp))
             Column {
                 Text(book.book.title, style = MaterialTheme.typography.titleLarge)
-                book.authors.forEach { author ->
-                    Text(
-                        author.name,
-                        modifier = Modifier.clickable { onAuthor(author.id) },
-                        color = MaterialTheme.colorScheme.primary,
-                        textDecoration = TextDecoration.Underline,
-                    )
-                }
+                AuthorNames(book.authors, onAuthor)
                 if (book.translators.isNotBlank()) Text("Перевод: ${book.translators}")
-                Text(
-                    listOfNotNull(book.publisher, book.book.year?.toString(), book.book.isbn, book.book.ageRating).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                book.publisherUrl?.let { url ->
+                book.publisher?.let { name ->
+                    val publisherId = book.publisherId
                     Text(
-                        url,
-                        modifier = Modifier.clickable { uriHandler.openUri(url) },
-                        color = MaterialTheme.colorScheme.primary,
+                        name,
+                        modifier = if (publisherId != null) Modifier.clickable { onPublisher(publisherId) } else Modifier,
+                        color = if (publisherId != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        textDecoration = if (publisherId != null) TextDecoration.Underline else TextDecoration.None,
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
                 Text(holder?.let { "Сейчас у ${it.person.name}" } ?: "Дома", color = MaterialTheme.colorScheme.secondary)
-                book.book.location?.let { Text("Место на полке: $it", style = MaterialTheme.typography.bodySmall) }
+                if (!editing) {
+                    book.book.location?.let { Text("Место на полке: $it", style = MaterialTheme.typography.bodySmall) }
+                }
             }
         }
         if (book.book.catalogPending) {
             Text("Карточка загрузится, когда появится сеть", style = MaterialTheme.typography.bodySmall)
         }
-        OutlinedTextField(shelfTitle, { shelfTitle = it }, label = { Text("Название на полке") }, modifier = Modifier.fillMaxWidth())
-        LocationMenu(location, locations) { location = it }
-        Button(
-            onClick = { vm.updateShelfFields(bookId, shelfTitle, location) },
-            enabled = shelfTitle.isNotBlank(),
-        ) { Text("Сохранить") }
+        if (editing) {
+            OutlinedTextField(shelfTitle, { shelfTitle = it }, label = { Text("Название на полке") }, modifier = Modifier.fillMaxWidth())
+            LocationMenu(location, locations) { location = it }
+            Button(
+                onClick = {
+                    vm.updateShelfFields(bookId, shelfTitle, location)
+                    editing = false
+                },
+                enabled = shelfTitle.isNotBlank(),
+            ) { Text("Сохранить") }
+        }
         book.book.ageRating?.let { Text("Возраст: $it", style = MaterialTheme.typography.bodySmall) }
         RestrictionFlag.parse(book.book.restrictionFlags).forEach { code ->
             Text(RestrictionFlag.label(code), style = MaterialTheme.typography.bodySmall)
         }
         book.book.restrictionNote?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(book.readingLabel, fontWeight = FontWeight.Medium)
-            if (book.multiVolume) {
-                StatusButtons { vm.setVolumeStatus(bookId, it) }
-            } else if (!book.anthology) {
-                book.works.firstOrNull()?.let { work ->
-                    StatusButtons { vm.setWorkStatus(bookId, work.workId, it) }
-                }
+        if (book.multiVolume) {
+            StatusMenu(book.readingStatus) { vm.setVolumeStatus(bookId, it) }
+        } else if (!book.anthology) {
+            book.works.firstOrNull()?.let { work ->
+                StatusMenu(work.status) { vm.setWorkStatus(bookId, work.workId, it) }
             }
         }
-        Text(if (book.anthology) "Произведения" else "Описание", fontWeight = FontWeight.Medium)
-        book.works.forEach { work ->
-            WorkBlock(
-                work = work,
-                showReading = book.anthology,
-                onAuthor = onAuthor,
-                onStatus = { vm.setWorkStatus(bookId, work.workId, it) },
-                onRate = { criterionId, score -> vm.setRating(bookId, work.workId, criterionId, score) },
-                onImpression = { vm.addImpression(bookId, work.workId, it) },
-                onEditImpression = { id, text -> vm.updateImpression(bookId, id, text) },
-                onDeleteImpression = { vm.deleteImpression(bookId, it) },
-                onQuote = { text, page -> vm.addQuote(bookId, work.workId, text, page) },
-                onEditQuote = { id, text, page -> vm.updateQuote(bookId, id, text, page) },
-                onDeleteQuote = { vm.deleteQuote(bookId, it) },
-            )
+        if (!book.anthology) {
+            Text("Описание", fontWeight = FontWeight.Medium)
+            book.works.firstOrNull()?.annotation?.let { ExpandableText(it) }
+        } else {
+            Text("Произведения", fontWeight = FontWeight.Medium)
         }
+        if (!book.anthology) BookSpecs(book, onSeries)
+        book.works.forEach { work ->
+            if (book.anthology || work.status == ReadingStatus.READ) {
+                WorkBlock(
+                    work = work,
+                    showHeading = book.anthology,
+                    showAuthors = book.anthology,
+                    showAnnotation = book.anthology,
+                    showReading = book.anthology,
+                    onAuthor = onAuthor,
+                    onStatus = { vm.setWorkStatus(bookId, work.workId, it) },
+                    onRate = { criterionId, score -> vm.setRating(bookId, work.workId, criterionId, score) },
+                    onImpression = { vm.addImpression(bookId, work.workId, it) },
+                    onEditImpression = { id, text -> vm.updateImpression(bookId, id, text) },
+                    onDeleteImpression = { vm.deleteImpression(bookId, it) },
+                    onQuote = { text, page -> vm.addQuote(bookId, work.workId, text, page) },
+                    onEditQuote = { id, text, page -> vm.updateQuote(bookId, id, text, page) },
+                    onDeleteQuote = { vm.deleteQuote(bookId, it) },
+                )
+            }
+        }
+        if (book.anthology) BookSpecs(book, onSeries)
         if (holder == null) {
             Button(onClick = onLend, modifier = Modifier.fillMaxWidth()) { Text("Отдать") }
         } else {
@@ -478,6 +495,9 @@ internal fun BookScreen(
 @Composable
 internal fun WorkBlock(
     work: WorkUi,
+    showHeading: Boolean,
+    showAuthors: Boolean,
+    showAnnotation: Boolean,
     showReading: Boolean,
     onAuthor: (Long) -> Unit,
     onStatus: (String) -> Unit,
@@ -499,28 +519,19 @@ internal fun WorkBlock(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(work.title, fontWeight = FontWeight.Medium)
-        work.authors.forEach { author ->
+        if (showHeading) Text(work.title, fontWeight = FontWeight.Medium)
+        if (showAuthors) AuthorNames(work.authors, onAuthor)
+        if (showHeading) {
             Text(
-                author.name,
-                modifier = Modifier.clickable { onAuthor(author.id) },
-                color = MaterialTheme.colorScheme.primary,
+                listOfNotNull(
+                    work.languageCode,
+                    work.volumeNumber?.let { "том $it" },
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
             )
         }
-        Text(
-            listOfNotNull(
-                work.pageCount?.let { "$it стр." },
-                work.languageCode,
-                work.genres.joinToString().ifBlank { null },
-                work.volumeNumber?.let { "том $it" },
-            ).joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall,
-        )
-        work.annotation?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        if (showReading) {
-            Text(work.statusLabel, style = MaterialTheme.typography.bodySmall)
-            StatusButtons(onStatus)
-        }
+        if (showAnnotation) work.annotation?.let { ExpandableText(it) }
+        if (showReading) StatusMenu(work.status, onStatus)
         if (work.status == ReadingStatus.READ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Оценки", fontWeight = FontWeight.Medium)
@@ -651,6 +662,121 @@ internal fun AuthorScreen(vm: LibraryViewModel, authorId: Long, onBook: (Long) -
         if (current.loadingBio) Text("Загружаем сведения об авторе…")
         Text(current.author.bio ?: "Биография пока не найдена. Можно дополнить позже.")
         current.author.sourceUrl?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        Text("Книги на полке", fontWeight = FontWeight.Medium)
+        current.books.forEach { book ->
+            Text(book.title, modifier = Modifier.clickable { onBook(book.id) }, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+/** Показывает первых трёх авторов и раскрывает остальных. */
+@Composable
+private fun AuthorNames(authors: List<AuthorRef>, onAuthor: (Long) -> Unit) {
+    var expanded by remember(authors) { mutableStateOf(false) }
+    val shown = if (expanded || authors.size <= 3) authors else authors.take(3)
+    shown.forEach { author ->
+        Text(
+            author.name,
+            modifier = Modifier.clickable { onAuthor(author.id) },
+            color = MaterialTheme.colorScheme.primary,
+            textDecoration = TextDecoration.Underline,
+        )
+    }
+    if (authors.size > 3) {
+        TextButton(onClick = { expanded = !expanded }) {
+            Icon(
+                if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                contentDescription = if (expanded) "Свернуть авторов" else "Показать всех авторов",
+            )
+            Text(if (expanded) "Свернуть" else "Ещё ${authors.size - 3}")
+        }
+    }
+}
+
+/** Показывает первые восемь строк текста и раскрывает остальное. */
+@Composable
+private fun ExpandableText(text: String) {
+    var expanded by remember(text) { mutableStateOf(false) }
+    var canExpand by remember(text) { mutableStateOf(false) }
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        maxLines = if (expanded) Int.MAX_VALUE else 8,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { if (!expanded && it.hasVisualOverflow) canExpand = true },
+    )
+    if (canExpand || expanded) {
+        TextButton(onClick = { expanded = !expanded }) {
+            Text(if (expanded) "Свернуть" else "Показать полностью")
+        }
+    }
+}
+
+/** Показывает характеристики книги в два столбца. */
+@Composable
+private fun BookSpecs(book: BookUi, onSeries: (Long) -> Unit) {
+    val genres = book.works.flatMap { it.genres }.distinct()
+    val rows = buildList {
+        book.book.isbn?.takeIf { it.isNotBlank() }?.let { add("ISBN" to it) }
+        book.series?.let { add("Книга цикла" to it) }
+        book.book.year?.let { add("Год издания" to it.toString()) }
+        if (genres.isNotEmpty()) add("Жанры" to genres.joinToString())
+        book.book.pageCount?.let { add("Количество страниц" to it.toString()) }
+        if (!book.anthology) {
+            book.works.firstOrNull()?.let { add("Тип произведения" to WorkType.label(it.workType)) }
+        }
+    }
+    if (rows.isEmpty()) return
+    Column(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("Характеристики", fontWeight = FontWeight.Medium)
+        rows.forEach { (name, value) ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                val seriesId = book.seriesId
+                if (name == "Книга цикла" && seriesId != null) {
+                    Text(
+                        value,
+                        modifier = Modifier.weight(1f).clickable { onSeries(seriesId) },
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else {
+                    Text(value, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}
+
+/** Показывает издательство, его адрес и книги на полке. */
+@Composable
+internal fun PublisherScreen(vm: LibraryViewModel, publisherId: Long, onBook: (Long) -> Unit) {
+    val publisherUi by vm.selectedPublisher.collectAsStateWithLifecycle()
+    val uriHandler = LocalUriHandler.current
+    LaunchedEffect(publisherId) { vm.openPublisher(publisherId) }
+    val current = publisherUi
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (current == null || current.publisher.id != publisherId) {
+            Text("Загрузка…")
+            return
+        }
+        Text(current.publisher.name, style = MaterialTheme.typography.titleLarge)
+        val address = current.publisher.websiteUrl
+        if (address.isNullOrBlank()) {
+            Text("Адрес пока не указан")
+        } else {
+            Text("Адрес", fontWeight = FontWeight.Medium)
+            Text(
+                address,
+                modifier = Modifier.clickable { uriHandler.openUri(address) },
+                color = MaterialTheme.colorScheme.primary,
+                textDecoration = TextDecoration.Underline,
+            )
+        }
+        current.publisher.note?.let { Text(it) }
         Text("Книги на полке", fontWeight = FontWeight.Medium)
         current.books.forEach { book ->
             Text(book.title, modifier = Modifier.clickable { onBook(book.id) }, color = MaterialTheme.colorScheme.primary)

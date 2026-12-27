@@ -2,6 +2,7 @@ package app.homelibrary.ui
 
 import app.homelibrary.data.db.AuthorEntity
 import app.homelibrary.data.db.BookEntity
+import app.homelibrary.data.db.PublisherEntity
 import app.homelibrary.data.db.LoanEntity
 import app.homelibrary.data.db.PersonEntity
 import app.homelibrary.data.db.SeriesEntity
@@ -75,6 +76,7 @@ data class WorkUi(
     val languageCode: String?,
     val annotation: String?,
     val genres: List<String>,
+    val workType: String,
     val ratings: List<RatingUi>,
     val impressions: List<ImpressionUi>,
     val quotes: List<QuoteEntity>,
@@ -84,6 +86,7 @@ data class WorkUi(
 data class BookUi(
     val book: BookEntity,
     val publisher: String?,
+    val publisherId: Long?,
     val publisherUrl: String?,
     val authors: List<AuthorRef>,
     val translators: String,
@@ -97,6 +100,12 @@ data class BookUi(
     val readingStatus: String,
     val holder: PersonEntity?,
     val history: List<Pair<LoanEntity, PersonEntity?>>,
+)
+
+/** Издательство, его адрес и книги на полке. */
+data class PublisherUi(
+    val publisher: PublisherEntity,
+    val books: List<BookEntity>,
 )
 
 /** Серия и книги, которые к ней относятся. */

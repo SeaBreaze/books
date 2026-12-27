@@ -49,6 +49,7 @@ class LibraryViewModel(
     val selectedPerson = MutableStateFlow<PersonUi?>(null)
     val selectedAuthor = MutableStateFlow<AuthorUi?>(null)
     val selectedSeries = MutableStateFlow<SeriesUi?>(null)
+    val selectedPublisher = MutableStateFlow<PublisherUi?>(null)
     val selectedWish = MutableStateFlow<WishlistUi?>(null)
     val priceBusy = MutableStateFlow(false)
 
@@ -424,6 +425,14 @@ class LibraryViewModel(
             val bookIds = entries.mapNotNull { it.bookId }.distinct()
             val seriesBooks = bookIds.mapNotNull { repository.getBook(it) }
             selectedSeries.value = SeriesUi(seriesEntity, seriesBooks)
+        }
+    }
+
+    /** Загружает издательство, его адрес и книги на полке. */
+    fun openPublisher(publisherId: Long) {
+        viewModelScope.launch {
+            val publisher = repository.getPublisher(publisherId) ?: return@launch
+            selectedPublisher.value = PublisherUi(publisher, repository.booksOfPublisher(publisherId))
         }
     }
 

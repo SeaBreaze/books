@@ -18,6 +18,7 @@ import app.homelibrary.data.db.WishlistItemEntity
 import app.homelibrary.data.db.WorkAuthorEntity
 import app.homelibrary.data.db.WorkEntity
 import app.homelibrary.data.db.WorkGenreEntity
+import app.homelibrary.data.db.WorkType
 import app.homelibrary.domain.RatingRules
 import app.homelibrary.data.repo.LibraryRepository
 import app.homelibrary.domain.ReadingRules
@@ -212,6 +213,7 @@ internal suspend fun loadBookUi(repository: LibraryRepository, bookId: Long): Bo
     return BookUi(
         book = book,
         publisher = publisherEntity?.name,
+        publisherId = publisherEntity?.id,
         publisherUrl = publisherEntity?.websiteUrl,
         authors = works.flatMap { it.authors }.distinctBy { it.id },
         translators = works.map { it.translators }.filter { it.isNotBlank() }.distinct().joinToString(", "),
@@ -294,6 +296,7 @@ private suspend fun loadWorkUi(
         languageCode = work.languageCode ?: book.languageCode,
         annotation = work.annotation,
         genres = genreNames,
+        workType = WorkType.detect(work.title, genreNames) ?: work.workType,
         ratings = criteria.mapNotNull { criterion ->
             val score = ratings.firstOrNull { it.criterionId == criterion.id }?.score
             if (!RatingRules.visible(criterion.hidden, criterion.hideForNew, score)) {

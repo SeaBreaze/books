@@ -27,6 +27,7 @@ import app.homelibrary.data.db.WishlistAuthorEntity
 import app.homelibrary.data.db.WishlistItemEntity
 import app.homelibrary.data.db.WorkAuthorEntity
 import app.homelibrary.data.db.WorkEntity
+import app.homelibrary.data.db.WorkType
 import app.homelibrary.data.db.WorkGenreEntity
 import app.homelibrary.data.db.WorkRatingEntity
 import app.homelibrary.data.isbn.BookDraft
@@ -167,6 +168,9 @@ class LibraryRepository(
     suspend fun getAuthor(id: Long) = db.authorDao().getById(id)
     /** Читает книгу по идентификатору. */
     suspend fun getBook(id: Long) = db.bookDao().getById(id)
+
+    /** Возвращает книги выбранного издательства. */
+    suspend fun booksOfPublisher(publisherId: Long) = db.bookDao().byPublisher(publisherId)
     /** Читает последнюю запись чтения произведения. */
     suspend fun latestWorkReading(workId: Long) = db.readingDao().latestForWork(workId)
     /** Читает последнюю запись чтения книги. */
@@ -470,6 +474,7 @@ class LibraryRepository(
                     WorkEntity(
                         title = workTitle,
                         languageCode = languageCode,
+                        workType = WorkType.detect(workTitle, draft.genres) ?: WorkType.NOVEL,
                         isTranslation = translatorIds.isNotEmpty(),
                         annotation = if (index == 0) draft.annotation else null,
                         pageCount = if (workTitles.size == 1) pageCount else null,
