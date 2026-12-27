@@ -45,6 +45,7 @@ class SyncEngine(
     private val mutableStatus = MutableStateFlow(SyncStatus())
     val status: StateFlow<SyncStatus> = mutableStatus
     var onNetworkAvailable: (suspend () -> Unit)? = null
+    var onSynced: (suspend () -> Unit)? = null
 
     @Volatile
     private var applyingRemote = false
@@ -164,6 +165,7 @@ class SyncEngine(
             mutableStatus.value = mutableStatus.value.copy(syncing = true, message = "Отправляем изменения…")
             val result = runCatching { pushAndPull(server) }
             if (result.isSuccess) {
+                onSynced?.invoke()
                 withReconcile {
                     setSetting(KEY_DIRTY, "0")
                     setSetting(KEY_LAST_SYNC, now().toString())

@@ -73,6 +73,13 @@ object PublisherSites {
         site("Edit Print", "https://editprint.am", "https://editprint.am/search/?q={query}"),
     )
 
+    /** Возвращает известное издательство и не смешивает его с другим изданием того же сайта. */
+    fun canonical(rawName: String?): PublisherSite? {
+        val key = normalize(rawName) ?: return null
+        ALL.firstOrNull { normalize(it.name) == key }?.let { return it }
+        return match(rawName)
+    }
+
     /** Находит сайт издательства по названию или псевдониму. */
     fun match(rawName: String?): PublisherSite? {
         val key = normalize(rawName) ?: return null

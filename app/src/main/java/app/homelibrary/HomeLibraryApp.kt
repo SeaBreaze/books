@@ -36,6 +36,9 @@ class HomeLibraryApp : Application() {
         syncEngine.onNetworkAvailable = {
             repository.fillPendingCatalog()
         }
+        syncEngine.onSynced = {
+            repository.ensurePublisherCatalog()
+        }
         syncEngine.start()
     }
 }

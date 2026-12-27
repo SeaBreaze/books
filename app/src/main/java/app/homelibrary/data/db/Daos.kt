@@ -74,6 +74,10 @@ interface CatalogDao {
     @Update
     suspend fun updatePublisher(item: PublisherEntity)
 
+    /** Удаляет издательство. */
+    @Query("DELETE FROM publishers WHERE id = :id")
+    suspend fun deletePublisher(id: Long)
+
     /** Подписывает на магазины. */
     @Query("SELECT * FROM shops ORDER BY position, name")
     fun observeShops(): Flow<List<ShopEntity>>
@@ -224,6 +228,10 @@ interface BookDao {
     @Query("SELECT * FROM books WHERE publisherId = :publisherId ORDER BY title")
     suspend fun byPublisher(publisherId: Long): List<BookEntity>
 
+    /** Переносит книги с одного издательства на другое. */
+    @Query("UPDATE books SET publisherId = :toId, updatedAt = :updatedAt WHERE publisherId = :fromId")
+    suspend fun reassignPublisher(fromId: Long, toId: Long, updatedAt: Long)
+
     /** Возвращает книги, карточка которых ещё не загружена. */
     @Query("SELECT * FROM books WHERE catalogPending = 1")
     suspend fun pendingCatalog(): List<BookEntity>
@@ -336,6 +344,10 @@ interface WishlistDao {
     /** Сохраняет запись. */
     @Update
     suspend fun update(item: WishlistItemEntity)
+
+    /** Переносит желаемые книги с одного издательства на другое. */
+    @Query("UPDATE wishlist_items SET publisherId = :toId, updatedAt = :updatedAt WHERE publisherId = :fromId")
+    suspend fun reassignPublisher(fromId: Long, toId: Long, updatedAt: Long)
 
     /** Добавляет связи с авторами. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)

@@ -145,6 +145,27 @@ class LibraryRepository(
                 )
             }
         }
+        mergeDuplicatePublishers()
+    }
+
+    /** Сводит издательства с разными названиями одного и того же издателя в одну запись. */
+    private suspend fun mergeDuplicatePublishers() {
+        val groups = db.catalogDao().allPublishers().groupBy { publisher ->
+            app.homelibrary.data.isbn.PublisherSites.canonical(publisher.name)?.name ?: publisher.name
+        }
+        val now = System.currentTimeMillis()
+        groups.forEach { (canonicalName, rows) ->
+            if (rows.size < 2) return@forEach
+            val keep = rows.firstOrNull { it.name == canonicalName } ?: rows.minBy { it.id }
+            if (keep.name != canonicalName) {
+                db.catalogDao().updatePublisher(keep.copy(name = canonicalName, updatedAt = now))
+            }
+            rows.filter { it.id != keep.id }.forEach { extra ->
+                db.bookDao().reassignPublisher(extra.id, keep.id, now)
+                db.wishlistDao().reassignPublisher(extra.id, keep.id, now)
+                db.catalogDao().deletePublisher(extra.id)
+            }
+        }
     }
 
     /** Стирает локальную базу и сохранённые обложки, затем заполняет справочники. */
@@ -865,12 +886,17 @@ class LibraryRepository(
     /** Находит издательство по имени или создаёт новое. */
     private suspend fun findOrCreatePublisher(name: String): Long {
         val trimmed = name.trim()
-        db.catalogDao().findPublisherByName(trimmed)?.id?.let { return it }
-        val known = app.homelibrary.data.isbn.PublisherSites.match(trimmed)?.let { it.websiteUrl to it.searchUrlTemplate }
-            ?: knownPublisher(trimmed)
+        val storedName = app.homelibrary.data.isbn.PublisherSites.canonical(trimmed)?.name ?: trimmed
+        db.catalogDao().findPublisherByName(storedName)?.id?.let { return it }
+        db.catalogDao().allPublishers()
+            .firstOrNull { app.homelibrary.data.isbn.PublisherSites.canonical(it.name)?.name == storedName }
+            ?.id
+            ?.let { return it }
+        val site = app.homelibrary.data.isbn.PublisherSites.canonical(storedName)
+        val known = site?.let { it.websiteUrl to it.searchUrlTemplate } ?: knownPublisher(trimmed)
         return db.catalogDao().insertPublisher(
             PublisherEntity(
-                name = trimmed,
+                name = storedName,
                 websiteUrl = known?.first,
                 searchUrlTemplate = known?.second,
             ),
