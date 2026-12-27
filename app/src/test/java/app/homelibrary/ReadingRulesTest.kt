@@ -42,4 +42,13 @@ class ReadingRulesTest {
         assertEquals(false, ReadingRules.bookIsMultiVolume(links, links))
         assertEquals(ReadingStatus.READ, ReadingRules.bookStatus(1, links, links, records))
     }
+
+    @Test
+    fun readingSetsTodayAsStartDate() {
+        val today = 1_704_067_200_000L
+        assertEquals(today, ReadingRules.startedAtAfterStatus(ReadingStatus.READING, null, today))
+        assertEquals(50L, ReadingRules.startedAtAfterStatus(ReadingStatus.READING, 50L, today))
+        assertEquals(null, ReadingRules.startedAtAfterStatus(ReadingStatus.NOT_STARTED, 50L, today))
+        assertEquals(50L, ReadingRules.startedAtAfterStatus(ReadingStatus.READ, 50L, today))
+    }
 }

@@ -861,13 +861,18 @@ class LibraryRepository(
         existing: ReadingRecordEntity?,
     ) {
         val now = System.currentTimeMillis()
+        val startedAt = app.homelibrary.domain.ReadingRules.startedAtAfterStatus(
+            status = status,
+            existingStartedAt = existing?.startedAt,
+            today = app.homelibrary.domain.ReadingRules.todayReadingDate(),
+        )
         if (existing == null) {
             db.readingDao().insert(
                 ReadingRecordEntity(
                     workId = workId,
                     bookId = bookId,
                     status = status,
-                    startedAt = null,
+                    startedAt = startedAt,
                     finishedAt = null,
                 ),
             )
@@ -875,7 +880,7 @@ class LibraryRepository(
             db.readingDao().update(
                 existing.copy(
                     status = status,
-                    startedAt = if (status == ReadingStatus.NOT_STARTED) null else existing.startedAt,
+                    startedAt = startedAt,
                     finishedAt = if (status == ReadingStatus.READ) existing.finishedAt else null,
                     updatedAt = now,
                 ),

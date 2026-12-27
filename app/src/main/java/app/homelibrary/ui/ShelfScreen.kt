@@ -138,6 +138,7 @@ internal fun ShelfScreen(
     val series by vm.seriesCatalog.collectAsStateWithLifecycle()
     val publishers by vm.publisherCatalog.collectAsStateWithLifecycle()
     val prefs by vm.prefs.collectAsStateWithLifecycle()
+    val shelfBookCount by vm.shelfBookCount.collectAsStateWithLifecycle()
     var filtersOpen by remember { mutableStateOf(false) }
     val activeLabels = shelfFilterLabels(filter, authors, genres, countries, languages, series, publishers)
 
@@ -191,7 +192,14 @@ internal fun ShelfScreen(
 
         if (items.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Нет книг по текущим фильтрам.")
+                if (shelfBookCount == 0) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("На полке ещё нет книг.")
+                        Button(onClick = onScan) { Text("Сканировать") }
+                    }
+                } else {
+                    Text("Нет книг по текущим фильтрам.")
+                }
             }
         } else if (grid) {
             LazyVerticalGrid(

@@ -234,12 +234,22 @@ fun HomeLibraryRoot(
             composable(Routes.Shelf) {
                 ShelfScreen(
                     vm,
-                    onScan = { nav.navigate(Routes.Scan) },
+                    onScan = {
+                        vm.prepareScan(false)
+                        nav.navigate(Routes.Scan)
+                    },
                     onBook = { nav.navigate("book/$it") },
                 )
             }
             composable(Routes.Wish) {
-                WishScreen(vm, onScan = { nav.navigate(Routes.Scan) }, onItem = { nav.navigate("wish/$it") })
+                WishScreen(
+                    vm,
+                    onScan = {
+                        vm.prepareScan(true)
+                        nav.navigate(Routes.Scan)
+                    },
+                    onItem = { nav.navigate("wish/$it") },
+                )
             }
             composable(Routes.WishItem) { entry ->
                 val id = entry.arguments?.getString("id")?.toLongOrNull() ?: return@composable
@@ -261,7 +271,18 @@ fun HomeLibraryRoot(
                 )
             }
             composable(Routes.Scan) {
-                ScanScreen(vm, onDraft = { nav.navigate(Routes.Draft) })
+                ScanScreen(
+                    vm,
+                    onDraft = { nav.navigate(Routes.Draft) },
+                    onBook = { id ->
+                        nav.popBackStack()
+                        nav.navigate("book/$id")
+                    },
+                    onWish = { id ->
+                        nav.popBackStack()
+                        nav.navigate("wish/$id")
+                    },
+                )
             }
             composable(Routes.Draft) {
                 DraftScreen(
@@ -270,7 +291,10 @@ fun HomeLibraryRoot(
                         nav.popBackStack(Routes.Shelf, false)
                         if (id != null) nav.navigate("book/$id")
                     },
-                    onSavedWish = { nav.popBackStack(Routes.Wish, false) },
+                    onSavedWish = { id ->
+                        nav.popBackStack(Routes.Wish, false)
+                        if (id != null) nav.navigate("wish/$id")
+                    },
                 )
             }
             composable(Routes.Book) { entry ->

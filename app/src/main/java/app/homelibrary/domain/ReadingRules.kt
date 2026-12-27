@@ -3,6 +3,8 @@ package app.homelibrary.domain
 import app.homelibrary.data.db.BookWorkEntity
 import app.homelibrary.data.db.ReadingRecordEntity
 import app.homelibrary.data.db.ReadingStatus
+import java.time.LocalDate
+import java.time.ZoneOffset
 
 object ReadingRules {
     /** Проверяет, что произведение состоит из нескольких томов. */
@@ -77,6 +79,18 @@ object ReadingRules {
             }
             else -> workStatus(linksForBook.first().workId, allLinks, records)
         }
+    }
+
+    /** Возвращает текущую дату как полночь UTC, в том же виде, что и календарь чтения. */
+    fun todayReadingDate(today: LocalDate = LocalDate.now()): Long {
+        return today.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    }
+
+    /** Возвращает дату начала после смены статуса чтения. */
+    fun startedAtAfterStatus(status: String, existingStartedAt: Long?, today: Long): Long? {
+        if (status == ReadingStatus.NOT_STARTED) return null
+        if (status == ReadingStatus.READING && existingStartedAt == null) return today
+        return existingStartedAt
     }
 
     /** Возвращает подпись статуса или ограничения. */

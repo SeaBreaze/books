@@ -129,7 +129,12 @@ import java.io.File
 /** Ищет книгу по камере, ISBN или ссылке Читай-города. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ScanScreen(vm: LibraryViewModel, onDraft: () -> Unit) {
+internal fun ScanScreen(
+    vm: LibraryViewModel,
+    onDraft: () -> Unit,
+    onBook: (Long) -> Unit,
+    onWish: (Long) -> Unit,
+) {
     val context = LocalContext.current
     var manual by remember { mutableStateOf("") }
     var chitaiLink by remember { mutableStateOf("") }
@@ -154,8 +159,8 @@ internal fun ScanScreen(vm: LibraryViewModel, onDraft: () -> Unit) {
             if (hasCamera) {
                 key(scanEpoch) {
                     IsbnCameraPreview(Modifier.fillMaxSize()) { isbn ->
-                        vm.lookupIsbn(isbn) { ok ->
-                            if (ok) onDraft() else scanEpoch++
+                        vm.lookupIsbn(isbn) { found ->
+                            if (found == null) scanEpoch++ else openLookup(found, onDraft, onBook, onWish)
                         }
                     }
                 }
@@ -168,7 +173,7 @@ internal fun ScanScreen(vm: LibraryViewModel, onDraft: () -> Unit) {
         message?.let { Text(it) }
         OutlinedTextField(manual, { manual = it }, modifier = Modifier.fillMaxWidth(), label = { Text("ISBN вручную") })
         Button(
-            onClick = { vm.lookupIsbn(manual) { ok -> if (ok) onDraft() } },
+            onClick = { vm.lookupIsbn(manual) { found -> found?.let { openLookup(it, onDraft, onBook, onWish) } } },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             enabled = manual.isNotBlank() && !busy,
         ) { Text("Найти по ISBN") }
@@ -179,10 +184,26 @@ internal fun ScanScreen(vm: LibraryViewModel, onDraft: () -> Unit) {
             label = { Text("Ссылка из Читай-города") },
         )
         Button(
-            onClick = { vm.lookupIsbn(chitaiLink) { ok -> if (ok) onDraft() } },
+            onClick = { vm.lookupIsbn(chitaiLink) { found -> found?.let { openLookup(it, onDraft, onBook, onWish) } } },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             enabled = chitaiLink.isNotBlank() && !busy,
         ) { Text("Найти по ссылке") }
+    }
+}
+
+/** Открывает уже сохранённую карточку или черновик новой книги. */
+private fun openLookup(
+    found: app.homelibrary.data.isbn.BookDraft,
+    onDraft: () -> Unit,
+    onBook: (Long) -> Unit,
+    onWish: (Long) -> Unit,
+) {
+    val bookId = found.existingBookId
+    val wishId = found.existingWishlistId
+    when {
+        bookId != null -> onBook(bookId)
+        wishId != null -> onWish(wishId)
+        else -> onDraft()
     }
 }
 
@@ -199,11 +220,12 @@ private fun CatalogLine(label: String, value: String) {
 internal fun DraftScreen(
     vm: LibraryViewModel,
     onSavedShelf: (Long?) -> Unit,
-    onSavedWish: () -> Unit,
+    onSavedWish: (Long?) -> Unit,
 ) {
     val draft by vm.draft.collectAsStateWithLifecycle()
     val message by vm.lookupMessage.collectAsStateWithLifecycle()
     val locations by vm.locations.collectAsStateWithLifecycle()
+    val scanAddsToWishlist by vm.scanAddsToWishlist.collectAsStateWithLifecycle()
     val current = draft
     if (current == null) {
         Column(Modifier.padding(16.dp)) { Text("Черновик не найден") }
@@ -223,8 +245,7 @@ internal fun DraftScreen(
     var ageRating by remember(current.isbn) { mutableStateOf(current.ageRating.orEmpty()) }
     var flags by remember { mutableStateOf(RestrictionFlag.parse(current.restrictionFlags)) }
     var restrictionNote by remember { mutableStateOf("") }
-    var toWishlist by remember { mutableStateOf(false) }
-    var reviewed by remember { mutableStateOf(false) }
+    var toWishlist by remember(current.isbn, scanAddsToWishlist) { mutableStateOf(scanAddsToWishlist) }
     var scanningContents by remember { mutableStateOf(false) }
     var contentsBusy by remember { mutableStateOf(false) }
     var contentsMessage by remember { mutableStateOf<String?>(null) }
@@ -303,14 +324,13 @@ internal fun DraftScreen(
             FilterChip(selected = !toWishlist, onClick = { toWishlist = false }, label = { Text("На полку") })
             FilterChip(selected = toWishlist, onClick = { toWishlist = true }, label = { Text("Хочу купить") })
         }
-        FilterChip(selected = reviewed, onClick = { reviewed = !reviewed }, label = { Text("Карточка проверена") })
         Button(
             onClick = {
                 vm.saveDraft(toWishlist, title, authors, translators, publisher, year, pages, language, series, location, extraWorks, genre, ageRating, flags, restrictionNote) { id ->
-                    if (toWishlist) onSavedWish() else onSavedShelf(id)
+                    if (toWishlist) onSavedWish(id) else onSavedShelf(id)
                 }
             },
-            enabled = reviewed && (title.isNotBlank() || current.isbn.isNotBlank()),
+            enabled = title.isNotBlank() || current.isbn.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Сохранить") }
     }
@@ -464,16 +484,16 @@ internal fun BookScreen(
         book.book.restrictionNote?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         if (book.multiVolume) {
             StatusMenu(book.readingStatus) { vm.setVolumeStatus(bookId, it) }
-            if (book.readingStatus == ReadingStatus.READ) {
-                ReadingDates(book.startedAt, book.finishedAt) { started, finished ->
+            if (book.readingStatus == ReadingStatus.READ || book.readingStatus == ReadingStatus.READING) {
+                ReadingDates(book.startedAt, book.finishedAt, book.readingStatus == ReadingStatus.READ) { started, finished ->
                     vm.setBookReadingDates(bookId, started, finished)
                 }
             }
         } else if (!book.anthology) {
             book.works.firstOrNull()?.let { work ->
                 StatusMenu(work.status) { vm.setWorkStatus(bookId, work.workId, it) }
-                if (work.status == ReadingStatus.READ) {
-                    ReadingDates(work.startedAt, work.finishedAt) { started, finished ->
+                if (work.status == ReadingStatus.READ || work.status == ReadingStatus.READING) {
+                    ReadingDates(work.startedAt, work.finishedAt, work.status == ReadingStatus.READ) { started, finished ->
                         vm.setWorkReadingDates(bookId, work.workId, started, finished)
                     }
                 }
@@ -583,8 +603,8 @@ internal fun WorkBlock(
         }
         if (showAnnotation) work.annotation?.let { ExpandableText(it) }
         if (showReading) StatusMenu(work.status, onStatus)
-        if (showReading && work.status == ReadingStatus.READ) {
-            ReadingDates(work.startedAt, work.finishedAt, onDates)
+        if (showReading && (work.status == ReadingStatus.READ || work.status == ReadingStatus.READING)) {
+            ReadingDates(work.startedAt, work.finishedAt, work.status == ReadingStatus.READ, onDates)
         }
         if (work.status == ReadingStatus.READ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -732,10 +752,13 @@ internal fun AuthorScreen(vm: LibraryViewModel, authorId: Long, onBook: (Long) -
 private fun ReadingDates(
     startedAt: Long?,
     finishedAt: Long?,
+    showFinished: Boolean,
     onChange: (Long?, Long?) -> Unit,
 ) {
     DateChoice("Дата начала", startedAt) { onChange(it, finishedAt) }
-    DateChoice("Дата окончания", finishedAt) { onChange(startedAt, it) }
+    if (showFinished) {
+        DateChoice("Дата окончания", finishedAt) { onChange(startedAt, it) }
+    }
 }
 
 /** Показывает одну необязательную дату чтения и открывает календарь. */

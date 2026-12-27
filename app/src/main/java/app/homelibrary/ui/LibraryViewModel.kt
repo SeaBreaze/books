@@ -43,6 +43,7 @@ class LibraryViewModel(
     val filter = MutableStateFlow(ShelfFilter())
     val gridMode = MutableStateFlow(true)
     val draft = MutableStateFlow<BookDraft?>(null)
+    val scanAddsToWishlist = MutableStateFlow(false)
     val lookupMessage = MutableStateFlow<String?>(null)
     val lookupInProgress = MutableStateFlow(false)
     val selectedBook = MutableStateFlow<BookUi?>(null)
@@ -149,6 +150,10 @@ class LibraryViewModel(
         bookList.filter { it.id !in lentIds }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val shelfBookCount: StateFlow<Int> = books
+        .map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
     init {
         viewModelScope.launch {
             repository.setting("defaultGrid")?.let { gridMode.value = it != "0" }
@@ -172,8 +177,14 @@ class LibraryViewModel(
         gridMode.value = !gridMode.value
     }
 
+    /** Запоминает, с какой вкладки открыли добавление книги. */
+    fun prepareScan(toWishlist: Boolean) {
+        scanAddsToWishlist.value = toWishlist
+        lookupMessage.value = null
+    }
+
     /** Ищет книгу по ISBN или ссылке и кладёт результат в черновик. */
-    fun lookupIsbn(raw: String, onDone: (Boolean) -> Unit) {
+    fun lookupIsbn(raw: String, onDone: (BookDraft?) -> Unit) {
         viewModelScope.launch {
             lookupInProgress.value = true
             lookupMessage.value = "Ищем книгу…"
@@ -182,14 +193,14 @@ class LibraryViewModel(
                 result.onSuccess { found ->
                     draft.value = found
                     lookupMessage.value = lookupMessageFor(found)
-                    onDone(true)
+                    onDone(found)
                 }.onFailure {
                     lookupMessage.value = it.message ?: "Не удалось найти книгу"
-                    onDone(false)
+                    onDone(null)
                 }
             } catch (error: Exception) {
                 lookupMessage.value = error.message ?: "Не удалось найти книгу"
-                onDone(false)
+                onDone(null)
             } finally {
                 lookupInProgress.value = false
             }
@@ -207,7 +218,7 @@ class LibraryViewModel(
         }
     }
 
-    /** Сохраняет проверенный черновик на полку или в список желаний. */
+    /** Сохраняет черновик на полку или в список желаний. */
     fun saveDraft(
         toWishlist: Boolean,
         title: String,

@@ -118,13 +118,22 @@ import java.io.File
 internal fun WishScreen(vm: LibraryViewModel, onScan: () -> Unit, onItem: (Long) -> Unit) {
     val items by vm.wishlistItems.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize().padding(top = 12.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             IconButton(onClick = onScan) {
                 Icon(Icons.Outlined.QrCodeScanner, contentDescription = "Сканировать")
             }
         }
         if (items.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Список желаний пуст.") }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("В списке желаний ещё нет книг.")
+                    Button(onClick = onScan) { Text("Сканировать") }
+                }
+            }
         } else {
             LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(items, key = { it.item.id }) { item ->
