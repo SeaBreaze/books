@@ -585,6 +585,8 @@ internal fun WorkBlock(
         if (showReading) StatusMenu(work.status, onStatus)
         if (showReading && work.status == ReadingStatus.READ) {
             ReadingDates(work.startedAt, work.finishedAt, onDates)
+        }
+        if (work.status == ReadingStatus.READ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Оценки", fontWeight = FontWeight.Medium)
                 IconButton(onClick = { editingDiary = !editingDiary }) {
