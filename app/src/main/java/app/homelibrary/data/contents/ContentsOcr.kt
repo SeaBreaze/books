@@ -12,7 +12,7 @@ import java.io.File
 class ContentsOcr(private val context: Context) {
     /** Читает текст со снимка и возвращает его как есть. */
     fun read(photo: File): String {
-        val bitmap = decode(photo) ?: return ""
+        val bitmap = decode(photo)?.let(::shrink) ?: return ""
         ensureTessData()
         val tess = TessBaseAPI()
         return try {
@@ -52,5 +52,20 @@ class ContentsOcr(private val context: Context) {
         val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
         if (rotated != bitmap) bitmap.recycle()
         return rotated
+    }
+
+    /** Уменьшает слишком большой снимок, чтобы распознавание не обрывалось. */
+    private fun shrink(bitmap: Bitmap): Bitmap {
+        val longest = maxOf(bitmap.width, bitmap.height)
+        if (longest <= 2000) return bitmap
+        val scale = 2000f / longest
+        val scaled = Bitmap.createScaledBitmap(
+            bitmap,
+            (bitmap.width * scale).toInt().coerceAtLeast(1),
+            (bitmap.height * scale).toInt().coerceAtLeast(1),
+            true,
+        )
+        if (scaled != bitmap) bitmap.recycle()
+        return scaled
     }
 }

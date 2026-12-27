@@ -599,7 +599,7 @@ class LibraryRepository(
     /** Обновляет карточку книги данными издательства и Читай-города. */
     suspend fun refreshBookCatalog(bookId: Long): Boolean {
         val book = db.bookDao().getById(bookId) ?: return false
-        val isbn = book.isbn ?: return false
+        val isbn = book.isbn?.let { IsbnNormalizer.normalizeToIsbn13(it) ?: it } ?: return false
         if (!isbnLookup.isOnline()) return false
         val remote = isbnLookup.lookupRemote(isbn) ?: return false
         applyCatalog(book, remote, overwrite = true)
@@ -612,12 +612,47 @@ class LibraryRepository(
         db.workDao().update(work.copy(workType = workType, updatedAt = System.currentTimeMillis()))
     }
 
-    /** Добавляет в книгу произведения, которых ещё нет в списке. */
-    suspend fun addWorksFromContents(bookId: Long, titles: List<String>, authorsText: String) {
-        val known = worksForBook(bookId).mapNotNull { db.workDao().getById(it.workId)?.title?.trim()?.lowercase() }.toSet()
-        titles.map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }.forEach { title ->
-            if (title.lowercase() !in known) addWorkToBook(bookId, title, authorsText)
+    /** Сохраняет список произведений книги в указанном порядке. */
+    suspend fun replaceBookWorks(bookId: Long, titles: List<String>, authorsText: String) {
+        val clean = titles.map { it.trim() }.filter { it.isNotBlank() }
+        if (clean.isEmpty()) return
+        val links = db.bookDao().worksForBook(bookId)
+        db.withTransaction {
+            clean.forEachIndexed { index, title ->
+                val link = links.getOrNull(index)
+                if (link == null) {
+                    insertWorkForBook(bookId, title, authorsText, index)
+                } else {
+                    val work = db.workDao().getById(link.workId) ?: return@forEachIndexed
+                    if (work.title != title) {
+                        db.workDao().update(work.copy(title = title, updatedAt = System.currentTimeMillis()))
+                    }
+                    if (link.position != index) {
+                        db.bookDao().insertBookWorks(listOf(link.copy(position = index)))
+                    }
+                }
+            }
+            links.drop(clean.size).forEach { link ->
+                db.bookDao().deleteBookWork(bookId, link.workId)
+                if (db.bookDao().booksForWork(link.workId).isEmpty()) {
+                    db.workDao().delete(link.workId)
+                }
+            }
         }
+    }
+
+    /** Добавляет одно произведение в книгу на указанную позицию. */
+    private suspend fun insertWorkForBook(bookId: Long, title: String, authorsText: String, position: Int) {
+        val workId = db.workDao().insert(
+            WorkEntity(
+                title = title.trim(),
+                workType = WorkType.detect(title, emptyList()) ?: WorkType.NOVEL,
+            ),
+        )
+        val authorIds = parsePeople(authorsText).map { findOrCreateAuthor(it) }
+        db.workDao().insertAuthors(authorIds.map { WorkAuthorEntity(workId, it, AuthorRole.AUTHOR) })
+        db.bookDao().insertBookWorks(listOf(BookWorkEntity(bookId = bookId, workId = workId, position = position)))
+        db.readingDao().insert(ReadingRecordEntity(workId = workId, status = ReadingStatus.NOT_STARTED))
     }
 
     /** Записывает в книгу поля карточки товара и снимает ожидание. */

@@ -312,7 +312,7 @@ class LibraryViewModel(
     /** Обновляет карточку книги данными издательства и Читай-города. */
     fun refreshBookCatalog(bookId: Long, onDone: (Boolean) -> Unit) {
         viewModelScope.launch {
-            val updated = repository.refreshBookCatalog(bookId)
+            val updated = runCatching { repository.refreshBookCatalog(bookId) }.getOrDefault(false)
             selectedBook.value = loadBook(bookId)
             onDone(updated)
         }
@@ -326,10 +326,12 @@ class LibraryViewModel(
         }
     }
 
-    /** Добавляет произведения из отсканированного содержания. */
-    fun addWorksFromContents(bookId: Long, titles: List<String>, authorsText: String) {
+    /** Сохраняет название, место и список произведений книги. */
+    fun saveBookEdits(bookId: Long, title: String, location: String, worksText: String, authorsText: String) {
         viewModelScope.launch {
-            repository.addWorksFromContents(bookId, titles, authorsText)
+            repository.updateShelfFields(bookId, title, location)
+            val titles = worksText.lines().map { it.trim() }.filter { it.isNotBlank() }
+            repository.replaceBookWorks(bookId, titles, authorsText)
             selectedBook.value = loadBook(bookId)
         }
     }

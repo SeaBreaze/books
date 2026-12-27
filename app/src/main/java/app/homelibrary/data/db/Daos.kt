@@ -157,6 +157,10 @@ interface WorkDao {
     @Update
     suspend fun update(item: WorkEntity)
 
+    /** Удаляет произведение. */
+    @Query("DELETE FROM works WHERE id = :id")
+    suspend fun delete(id: Long)
+
     /** Добавляет связи с авторами. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAuthors(items: List<WorkAuthorEntity>)
@@ -239,6 +243,10 @@ interface BookDao {
     /** Удаляет связи книги с произведениями. */
     @Query("DELETE FROM book_works WHERE bookId = :bookId")
     suspend fun clearBookWorks(bookId: Long)
+
+    /** Удаляет одну связь книги с произведением. */
+    @Query("DELETE FROM book_works WHERE bookId = :bookId AND workId = :workId")
+    suspend fun deleteBookWork(bookId: Long, workId: Long)
 
     /** Возвращает произведения книги. */
     @Query("SELECT * FROM book_works WHERE bookId = :bookId ORDER BY position")

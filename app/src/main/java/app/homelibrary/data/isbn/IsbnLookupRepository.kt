@@ -112,7 +112,7 @@ class IsbnLookupRepository(
     }
 
     /** Ищет карточку сначала на сервере, затем во внешних источниках. */
-    suspend fun lookupRemote(isbn: String): BookDraft? {
+    suspend fun lookupRemote(isbn: String): BookDraft? = withContext(Dispatchers.IO) {
         val cached = catalog.find(isbn)
         val fresh = lookupChitaiGorod(isbn)
             ?: lookupGoogleBooks(isbn)
@@ -125,7 +125,7 @@ class IsbnLookupRepository(
         if (remote != null && remote.title.isNotBlank()) {
             catalog.save(remote, database.catalogDao().setting("accessToken").orEmpty())
         }
-        return remote
+        remote
     }
 
     /** Проверяет, есть ли сеть для загрузки карточки. */
