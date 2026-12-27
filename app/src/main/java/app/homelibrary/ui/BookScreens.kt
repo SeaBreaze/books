@@ -105,7 +105,12 @@ import app.homelibrary.data.auth.AuthMode
 import app.homelibrary.data.auth.AuthSession
 import app.homelibrary.data.auth.AuthStore
 import app.homelibrary.data.repo.LibraryRepository
+import app.homelibrary.data.contents.ContentsOcr
+import app.homelibrary.data.contents.ContentsParser
+import app.homelibrary.ui.scan.ContentsCamera
 import app.homelibrary.ui.scan.IsbnCameraPreview
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import java.io.File
@@ -211,6 +216,66 @@ internal fun DraftScreen(
     var restrictionNote by remember { mutableStateOf("") }
     var toWishlist by remember { mutableStateOf(false) }
     var reviewed by remember { mutableStateOf(false) }
+    var scanningContents by remember { mutableStateOf(false) }
+    var contentsBusy by remember { mutableStateOf(false) }
+    var contentsMessage by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var hasCamera by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        hasCamera = granted
+        if (granted) scanningContents = true
+    }
+
+    if (scanningContents) {
+        Box(Modifier.fillMaxSize()) {
+            if (hasCamera) {
+                ContentsCamera(
+                    enabled = !contentsBusy,
+                    onCaptured = { photo ->
+                        contentsBusy = true
+                        contentsMessage = "Читаем содержание…"
+                        scope.launch {
+                            val titles = withContext(Dispatchers.IO) {
+                                ContentsParser.titles(ContentsOcr(context).read(photo))
+                            }
+                            photo.delete()
+                            if (titles.isEmpty()) {
+                                contentsMessage = "Не удалось прочитать содержание. Снимите страницу ещё раз"
+                            } else {
+                                extraWorks = (extraWorks.lines() + titles)
+                                    .map { it.trim() }
+                                    .filter { it.isNotBlank() }
+                                    .distinct()
+                                    .joinToString("\n")
+                                contentsMessage = "Добавлено произведений: ${titles.size}"
+                                scanningContents = false
+                            }
+                            contentsBusy = false
+                        }
+                    },
+                    onError = { text ->
+                        contentsMessage = text
+                        contentsBusy = false
+                    },
+                )
+            } else {
+                Text("Разрешите камеру, чтобы снять содержание", modifier = Modifier.padding(16.dp))
+            }
+            TextButton(
+                onClick = { scanningContents = false },
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+            ) { Text("Закрыть") }
+            if (contentsBusy) {
+                Text("Читаем содержание…", modifier = Modifier.align(Alignment.Center))
+            }
+        }
+        return
+    }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -239,6 +304,21 @@ internal fun DraftScreen(
         CatalogLine("Серия", series)
         CatalogLine("Жанр", current.genres.joinToString(", "))
         LocationMenu(location, locations) { location = it }
+        OutlinedButton(
+            onClick = {
+                if (hasCamera) scanningContents = true else cameraLauncher.launch(Manifest.permission.CAMERA)
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Сканировать содержание") }
+        contentsMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        if (extraWorks.isNotBlank()) {
+            OutlinedTextField(
+                extraWorks,
+                { extraWorks = it },
+                label = { Text("Произведения из содержания") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         Text("Возрастная маркировка, 436-ФЗ")
         Text(ageRating.ifBlank { "Нет данных издательства" })
         Text("Ограничения по законодательству РФ")
@@ -345,7 +425,7 @@ internal fun BookScreen(
                 }
             }
         }
-        Text("Произведения", fontWeight = FontWeight.Medium)
+        Text(if (book.anthology) "Произведения" else "Описание", fontWeight = FontWeight.Medium)
         book.works.forEach { work ->
             WorkBlock(
                 work = work,
