@@ -592,12 +592,36 @@ class LibraryRepository(
         db.bookDao().pendingCatalog().forEach { book ->
             val isbn = book.isbn ?: return@forEach
             val remote = isbnLookup.lookupRemote(isbn) ?: return@forEach
-            applyCatalog(book, remote)
+            applyCatalog(book, remote, overwrite = false)
+        }
+    }
+
+    /** Обновляет карточку книги данными издательства и Читай-города. */
+    suspend fun refreshBookCatalog(bookId: Long): Boolean {
+        val book = db.bookDao().getById(bookId) ?: return false
+        val isbn = book.isbn ?: return false
+        if (!isbnLookup.isOnline()) return false
+        val remote = isbnLookup.lookupRemote(isbn) ?: return false
+        applyCatalog(book, remote, overwrite = true)
+        return true
+    }
+
+    /** Сохраняет тип произведения. */
+    suspend fun updateWorkType(workId: Long, workType: String) {
+        val work = db.workDao().getById(workId) ?: return
+        db.workDao().update(work.copy(workType = workType, updatedAt = System.currentTimeMillis()))
+    }
+
+    /** Добавляет в книгу произведения, которых ещё нет в списке. */
+    suspend fun addWorksFromContents(bookId: Long, titles: List<String>, authorsText: String) {
+        val known = worksForBook(bookId).mapNotNull { db.workDao().getById(it.workId)?.title?.trim()?.lowercase() }.toSet()
+        titles.map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }.forEach { title ->
+            if (title.lowercase() !in known) addWorkToBook(bookId, title, authorsText)
         }
     }
 
     /** Записывает в книгу поля карточки товара и снимает ожидание. */
-    private suspend fun applyCatalog(book: BookEntity, draft: BookDraft) {
+    private suspend fun applyCatalog(book: BookEntity, draft: BookDraft, overwrite: Boolean) {
         val publisherId = draft.publisher?.takeIf { it.isNotBlank() }?.let { findOrCreatePublisher(it) } ?: book.publisherId
         val cover = book.coverUri ?: isbnLookup.saveCoverLocally(draft.isbn, draft.coverUrl) ?: draft.coverUrl
         val placeholder = book.title.isBlank() || book.title == "ISBN ${book.isbn}" || book.title == book.isbn
@@ -625,17 +649,24 @@ class LibraryRepository(
                 work.copy(
                     title = if (workPlaceholder && draft.title.isNotBlank()) draft.title else work.title,
                     languageCode = draft.languageCode ?: work.languageCode,
-                    annotation = work.annotation ?: draft.annotation,
+                    annotation = if (overwrite) draft.annotation ?: work.annotation else work.annotation ?: draft.annotation,
                     pageCount = work.pageCount ?: draft.pageCount,
                     isTranslation = work.isTranslation || draft.translators.isNotEmpty(),
                     updatedAt = now,
                 ),
             )
-            if (db.workDao().genresForWork(work.id).isEmpty()) {
+            if (overwrite || db.workDao().genresForWork(work.id).isEmpty()) {
                 draft.genres.map { it.trim() }.filter { it.isNotBlank() }.distinct().forEach { name ->
                     db.workDao().insertGenres(
                         listOf(app.homelibrary.data.db.WorkGenreEntity(work.id, findOrCreateGenre(name))),
                     )
+                }
+            }
+            if (overwrite) {
+                val saved = db.workDao().getById(work.id)
+                val detected = saved?.let { app.homelibrary.data.db.WorkType.detect(it.title, draft.genres) }
+                if (saved != null && saved.workType == app.homelibrary.data.db.WorkType.NOVEL && detected != null) {
+                    db.workDao().update(saved.copy(workType = detected, updatedAt = now))
                 }
             }
             if (db.workDao().authorsForWork(work.id).isEmpty()) {

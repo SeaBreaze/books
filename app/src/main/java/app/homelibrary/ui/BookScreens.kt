@@ -332,7 +332,7 @@ internal fun DraftScreen(
         Text(ageRating.ifBlank { "Нет данных издательства" })
         Text("Ограничения по законодательству РФ")
         if (flags.isEmpty()) {
-            Text("Нет данных издательства")
+            Text("Нет данных издательства и Читай-города")
         } else {
             flags.forEach { code -> Text(RestrictionFlag.label(code)) }
         }
@@ -378,6 +378,62 @@ internal fun BookScreen(
     var editing by remember(book.book.id) { mutableStateOf(false) }
     var shelfTitle by remember(book.book.id, book.book.title) { mutableStateOf(book.book.title) }
     var location by remember(book.book.id, book.book.location) { mutableStateOf(book.book.location.orEmpty()) }
+    var scanningContents by remember(book.book.id) { mutableStateOf(false) }
+    var contentsBusy by remember(book.book.id) { mutableStateOf(false) }
+    var editMessage by remember(book.book.id) { mutableStateOf<String?>(null) }
+    var refreshing by remember(book.book.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var hasCamera by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        hasCamera = granted
+        if (granted) scanningContents = true
+    }
+    if (scanningContents) {
+        Box(Modifier.fillMaxSize()) {
+            if (hasCamera) {
+                ContentsCamera(
+                    enabled = !contentsBusy,
+                    onCaptured = { photo ->
+                        contentsBusy = true
+                        editMessage = "Читаем содержание…"
+                        scope.launch {
+                            val titles = withContext(Dispatchers.IO) {
+                                ContentsParser.titles(ContentsOcr(context).read(photo))
+                            }
+                            photo.delete()
+                            if (titles.isEmpty()) {
+                                editMessage = "Не удалось прочитать содержание. Снимите страницу ещё раз"
+                            } else {
+                                vm.addWorksFromContents(bookId, titles, book.authors.joinToString(", ") { it.name })
+                                editMessage = "Добавлено произведений: ${titles.size}"
+                                scanningContents = false
+                            }
+                            contentsBusy = false
+                        }
+                    },
+                    onError = { text ->
+                        editMessage = text
+                        contentsBusy = false
+                    },
+                )
+            } else {
+                Text("Разрешите камеру, чтобы снять содержание", modifier = Modifier.padding(16.dp))
+            }
+            TextButton(
+                onClick = { scanningContents = false },
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+            ) { Text("Закрыть") }
+            if (contentsBusy) {
+                Text("Читаем содержание…", modifier = Modifier.align(Alignment.Center))
+            }
+        }
+        return
+    }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -415,6 +471,29 @@ internal fun BookScreen(
         if (editing) {
             OutlinedTextField(shelfTitle, { shelfTitle = it }, label = { Text("Название на полке") }, modifier = Modifier.fillMaxWidth())
             LocationMenu(location, locations) { location = it }
+            book.works.forEach { work ->
+                if (book.anthology) Text(work.title, fontWeight = FontWeight.Medium)
+                WorkTypeMenu(work.workType) { vm.updateWorkType(bookId, work.workId, it) }
+            }
+            OutlinedButton(
+                onClick = {
+                    if (hasCamera) scanningContents = true else cameraLauncher.launch(Manifest.permission.CAMERA)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Сканировать содержание") }
+            OutlinedButton(
+                onClick = {
+                    refreshing = true
+                    editMessage = "Обновляем карточку…"
+                    vm.refreshBookCatalog(bookId) { updated ->
+                        refreshing = false
+                        editMessage = if (updated) "Карточка обновлена" else "Не удалось обновить карточку"
+                    }
+                },
+                enabled = !refreshing && !book.book.isbn.isNullOrBlank(),
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Обновить с издательства и Читай-города") }
+            editMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             Button(
                 onClick = {
                     vm.updateShelfFields(bookId, shelfTitle, location)

@@ -417,6 +417,8 @@ object WorkType {
     const val POEM = "poem"
     const val ESSAY = "essay"
 
+    val ALL = listOf(NOVEL, NOVELLA, STORY, TALE, FAIRY, PLAY, POEM, ESSAY)
+
     /** Возвращает русское название типа произведения. */
     fun label(code: String): String = when (code) {
         NOVEL -> "роман"

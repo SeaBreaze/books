@@ -22,4 +22,29 @@ class RestrictionParserTest {
     fun ignoresTextWithoutRestrictions() {
         assertNull(RestrictionParser.parse("Обычная аннотация без предупреждений."))
     }
+
+    @Test
+    fun ignoresGenericDrugWarningAndCollectedWorks() {
+        assertNull(
+            RestrictionParser.parse(
+                "НЕЗАКОННОЕ ПОТРЕБЛЕНИЕ НАРКОТИЧЕСКИХ СРЕДСТВ ПРИЧИНЯЕТ ВРЕД ЗДОРОВЬЮ. Книга из собрания сочинений.",
+            ),
+        )
+    }
+
+    @Test
+    fun findsDrugInformationMark() {
+        assertEquals(
+            RestrictionFlag.DRUGS,
+            RestrictionParser.parse("Книга содержит информацию о наркотических средствах."),
+        )
+    }
+
+    @Test
+    fun unionsFlagsFromPublisherAndStore() {
+        assertEquals(
+            listOf(RestrictionFlag.FOREIGN_AGENT, RestrictionFlag.PROFANITY).sorted().joinToString(","),
+            RestrictionParser.union("profanity", "foreign_agent"),
+        )
+    }
 }

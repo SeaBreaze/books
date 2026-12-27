@@ -19,7 +19,7 @@ object BookDraftMerger {
             genres = publisher.genres.ifEmpty { base.genres },
             annotation = longer(publisher.annotation, base.annotation),
             ageRating = publisher.ageRating ?: base.ageRating,
-            restrictionFlags = publisher.restrictionFlags ?: base.restrictionFlags,
+            restrictionFlags = RestrictionParser.union(base.restrictionFlags, publisher.restrictionFlags),
             source = listOf(base.source, publisher.source).filter { it.isNotBlank() }.distinct().joinToString("+"),
         )
     }

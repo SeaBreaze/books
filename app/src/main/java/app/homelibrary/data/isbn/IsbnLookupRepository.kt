@@ -113,14 +113,15 @@ class IsbnLookupRepository(
 
     /** Ищет карточку сначала на сервере, затем во внешних источниках. */
     suspend fun lookupRemote(isbn: String): BookDraft? {
-        catalog.find(isbn)?.let { found ->
-            return enrichFromPublisher(found) ?: found
+        val cached = catalog.find(isbn)
+        val fresh = lookupChitaiGorod(isbn)
+            ?: lookupGoogleBooks(isbn)
+            ?: lookupOpenLibrary(isbn)
+        val base = when {
+            fresh != null && cached != null -> BookDraftMerger.merge(cached, fresh)
+            else -> fresh ?: cached
         }
-        val remote = enrichFromPublisher(
-            lookupChitaiGorod(isbn)
-                ?: lookupGoogleBooks(isbn)
-                ?: lookupOpenLibrary(isbn),
-        )
+        val remote = enrichFromPublisher(base) ?: base
         if (remote != null && remote.title.isNotBlank()) {
             catalog.save(remote, database.catalogDao().setting("accessToken").orEmpty())
         }
@@ -255,7 +256,10 @@ class IsbnLookupRepository(
             genres = genres,
             annotation = annotation,
             ageRating = ageRating,
-            restrictionFlags = RestrictionParser.parse(listOfNotNull(annotation, source.toString()).joinToString("\n")),
+            restrictionFlags = RestrictionParser.union(
+                ChitaiGorodLinkParser.restrictionsFromProduct(source),
+                ChitaiGorodLinkParser.restrictionsFromProduct(productFields),
+            ),
             source = "chitai-gorod",
         )
     }

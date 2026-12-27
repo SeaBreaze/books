@@ -103,6 +103,7 @@ import androidx.navigation.compose.rememberNavController
 import app.homelibrary.data.db.AgeRating
 import app.homelibrary.data.db.BookFormat
 import app.homelibrary.data.db.ReadingStatus
+import app.homelibrary.data.db.WorkType
 import app.homelibrary.domain.ReadingRules
 import app.homelibrary.data.db.RestrictionFlag
 import app.homelibrary.data.auth.AuthMode
@@ -257,6 +258,34 @@ internal fun StatusMenu(status: String, onStatus: (String) -> Unit) {
                     text = { Text(name) },
                     onClick = {
                         onStatus(value)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** Показывает тип произведения раскрывающимся списком. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun WorkTypeMenu(workType: String, onType: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+        OutlinedTextField(
+            value = WorkType.label(workType),
+            onValueChange = {},
+            readOnly = true,
+            label = { Text("Тип произведения") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            WorkType.ALL.forEach { value ->
+                DropdownMenuItem(
+                    text = { Text(WorkType.label(value)) },
+                    onClick = {
+                        onType(value)
                         expanded = false
                     },
                 )

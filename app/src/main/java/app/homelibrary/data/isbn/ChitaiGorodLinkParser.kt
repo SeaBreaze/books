@@ -74,7 +74,11 @@ object ChitaiGorodLinkParser {
     fun parseProductHtml(html: String): BookDraft? {
         val blocks = JSON_LD.findAll(html).map { it.groupValues[1] }.toList()
         for (block in blocks) {
-            parseJsonLd(block)?.let { return it }
+            parseJsonLd(block)?.let { parsed ->
+                return parsed.copy(
+                    restrictionFlags = RestrictionParser.union(parsed.restrictionFlags, RestrictionParser.parse(html)),
+                )
+            }
         }
         return parseFallback(html)
     }
@@ -109,6 +113,21 @@ object ChitaiGorodLinkParser {
             restrictionFlags = RestrictionParser.parse(annotation),
             source = "chitai-gorod",
         )
+    }
+
+    /** Достаёт ограничения по законодательству РФ из карточки Читай-города. */
+    fun restrictionsFromProduct(json: JSONObject): String? {
+        val parts = mutableListOf<String>()
+        json.optString("attendedForeignAgentsText").takeIf { it.isNotBlank() && it != "null" }?.let(parts::add)
+        json.optString("description").takeIf { it.isNotBlank() && it != "null" }?.let(parts::add)
+        json.optString("reasonsToBuy").takeIf { it.isNotBlank() && it != "null" }?.let(parts::add)
+        val reasons = json.optJSONArray("reasonsToBuyList")
+        if (reasons != null) {
+            for (index in 0 until reasons.length()) {
+                reasons.optString(index).takeIf { it.isNotBlank() }?.let(parts::add)
+            }
+        }
+        return RestrictionParser.parse(parts.joinToString("\n"))
     }
 
     /** Читает карточку книги из HTML, если JSON-LD нет. */
