@@ -441,6 +441,110 @@ internal fun ProfileHero(
     }
 }
 
+/** Показывает карточку книги так же, как на полке. */
+@Composable
+internal fun ShelfBookCard(
+    item: ShelfItem,
+    grid: Boolean,
+    showAge: Boolean,
+    onBook: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BookCard(
+        coverUri = item.book.coverUri,
+        title = item.book.title,
+        authors = item.authors,
+        meta = if (grid) {
+            item.lentTo?.let { "У $it" }
+        } else {
+            listOfNotNull(item.series, item.lentTo?.let { "у $it" }).joinToString(" · ")
+        },
+        grid = grid,
+        pending = item.book.catalogPending,
+        ageRating = item.ageRating.takeIf { showAge },
+        readingStatus = item.readingStatus,
+        onClick = { onBook(item.book.id) },
+        modifier = modifier,
+    )
+}
+
+/** Показывает книги плиткой или строками, как на полке. */
+@Composable
+internal fun ShelfBooks(
+    items: List<ShelfItem>,
+    grid: Boolean,
+    showAge: Boolean,
+    onBook: (Long) -> Unit,
+) {
+    if (grid) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            items.chunked(2).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    row.forEach { item ->
+                        ShelfBookCard(item, grid = true, showAge = showAge, onBook = onBook, modifier = Modifier.weight(1f))
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            items.forEach { item ->
+                ShelfBookCard(item, grid = false, showAge = showAge, onBook = onBook)
+            }
+        }
+    }
+}
+
+/** Показывает серии: книги листаются вбок или раскрываются как на полке. */
+@Composable
+internal fun SeriesBookGroups(
+    items: List<ShelfItem>,
+    grid: Boolean,
+    showAge: Boolean,
+    onBook: (Long) -> Unit,
+) {
+    val groups = items.groupBy { it.seriesId to (it.series ?: "Без серии") }
+        .toList()
+        .sortedWith(compareBy({ it.first.first == null }, { it.first.second }))
+    var expanded by remember { mutableStateOf(setOf<String>()) }
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        groups.forEach { (key, books) ->
+            val groupKey = "${key.first}:${key.second}"
+            val open = groupKey in expanded
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().clickable {
+                        expanded = if (open) expanded - groupKey else expanded + groupKey
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(key.second, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                    Icon(
+                        imageVector = if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        contentDescription = if (open) "Свернуть серию" else "Раскрыть серию",
+                    )
+                }
+                if (open) {
+                    ShelfBooks(books, grid, showAge, onBook)
+                } else {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(books, key = { it.book.id }) { item ->
+                            ShelfBookCard(
+                                item = item,
+                                grid = true,
+                                showAge = showAge,
+                                onBook = onBook,
+                                modifier = Modifier.width(140.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** Показывает карточку книги в сетке или строке. */
 @Composable
 internal fun BookCard(
@@ -454,10 +558,11 @@ internal fun BookCard(
     ageRating: String? = null,
     readingStatus: String? = null,
     footer: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     val authorLine = shortAuthors(authors)
     if (grid) {
-        Column(Modifier.clickable(onClick = onClick)) {
+        Column(modifier.clickable(onClick = onClick)) {
             CoverWithBadges(coverUri, title, Modifier.fillMaxWidth().aspectRatio(0.68f), ageRating, readingStatus)
             Spacer(Modifier.height(6.dp))
             BookTitle(title, pending)
@@ -468,7 +573,7 @@ internal fun BookCard(
             footer?.invoke()
         }
     } else {
-        Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Column(modifier.fillMaxWidth().clickable(onClick = onClick)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 CoverWithBadges(coverUri, title, Modifier.size(84.dp, 120.dp), ageRating, readingStatus)
                 Column(Modifier.weight(1f)) {

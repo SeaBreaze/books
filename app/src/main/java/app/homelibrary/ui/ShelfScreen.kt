@@ -209,35 +209,13 @@ internal fun ShelfScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(items, key = { it.book.id }) { item ->
-                    BookCard(
-                        coverUri = item.book.coverUri,
-                        title = item.book.title,
-                        authors = item.authors,
-                        meta = item.lentTo?.let { "У $it" },
-                        grid = true,
-                        pending = item.book.catalogPending,
-                        ageRating = item.ageRating.takeIf { prefs.showAgeOnShelf },
-                        readingStatus = item.readingStatus,
-                        onClick = { onBook(item.book.id) },
-                    )
+                    ShelfBookCard(item, grid = true, showAge = prefs.showAgeOnShelf, onBook = onBook)
                 }
             }
         } else {
             LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(items, key = { it.book.id }) { item ->
-                    BookCard(
-                        coverUri = item.book.coverUri,
-                        title = item.book.title,
-                        authors = item.authors,
-                        meta = listOfNotNull(
-                            item.series,
-                            item.lentTo?.let { "у $it" },
-                        ).joinToString(" · "),
-                        pending = item.book.catalogPending,
-                        ageRating = item.ageRating.takeIf { prefs.showAgeOnShelf },
-                        readingStatus = item.readingStatus,
-                        onClick = { onBook(item.book.id) },
-                    )
+                    ShelfBookCard(item, grid = false, showAge = prefs.showAgeOnShelf, onBook = onBook)
                 }
             }
         }

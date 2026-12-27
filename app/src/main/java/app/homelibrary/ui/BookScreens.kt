@@ -762,8 +762,12 @@ internal fun WorkBlock(
 @Composable
 internal fun AuthorScreen(vm: LibraryViewModel, authorId: Long, onBook: (Long) -> Unit) {
     val authorUi by vm.selectedAuthor.collectAsStateWithLifecycle()
+    val shelf by vm.shelf.collectAsStateWithLifecycle()
+    val grid by vm.gridMode.collectAsStateWithLifecycle()
+    val prefs by vm.prefs.collectAsStateWithLifecycle()
     LaunchedEffect(authorId) { vm.openAuthor(authorId) }
     val current = authorUi
+    val books = shelf.filter { authorId in it.authorIds }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (current == null) {
             Text("Загрузка…")
@@ -777,10 +781,16 @@ internal fun AuthorScreen(vm: LibraryViewModel, authorId: Long, onBook: (Long) -
         if (current.loadingBio) Text("Загружаем сведения об авторе…")
         Text(current.author.bio ?: "Биография пока не найдена. Можно дополнить позже.")
         current.author.sourceUrl?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        Text("Книги на полке", fontWeight = FontWeight.Medium)
-        current.books.forEach { book ->
-            Text(book.title, modifier = Modifier.clickable { onBook(book.id) }, color = MaterialTheme.colorScheme.primary)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Книги на полке", modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
+            IconButton(onClick = vm::toggleGridMode) {
+                Icon(
+                    if (grid) Icons.Outlined.GridView else Icons.Outlined.ViewAgenda,
+                    contentDescription = if (grid) "Плитка, переключить на строки" else "Строки, переключить на плитку",
+                )
+            }
         }
+        ShelfBooks(books, grid, prefs.showAgeOnShelf, onBook)
     }
 }
 
@@ -1075,9 +1085,14 @@ private fun BookSpecs(book: BookUi, onSeries: (Long) -> Unit) {
 @Composable
 internal fun PublisherScreen(vm: LibraryViewModel, publisherId: Long, onBook: (Long) -> Unit) {
     val publisherUi by vm.selectedPublisher.collectAsStateWithLifecycle()
+    val shelf by vm.shelf.collectAsStateWithLifecycle()
+    val grid by vm.gridMode.collectAsStateWithLifecycle()
+    val prefs by vm.prefs.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
     LaunchedEffect(publisherId) { vm.openPublisher(publisherId) }
     val current = publisherUi
+    var groupBySeries by remember(publisherId) { mutableStateOf(false) }
+    val books = shelf.filter { it.book.publisherId == publisherId }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (current == null || current.publisher.id != publisherId) {
             Text("Загрузка…")
@@ -1097,9 +1112,24 @@ internal fun PublisherScreen(vm: LibraryViewModel, publisherId: Long, onBook: (L
             )
         }
         current.publisher.note?.let { Text(it) }
-        Text("Книги на полке", fontWeight = FontWeight.Medium)
-        current.books.forEach { book ->
-            Text(book.title, modifier = Modifier.clickable { onBook(book.id) }, color = MaterialTheme.colorScheme.primary)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Книги на полке", modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
+            IconButton(onClick = vm::toggleGridMode) {
+                Icon(
+                    if (grid) Icons.Outlined.GridView else Icons.Outlined.ViewAgenda,
+                    contentDescription = if (grid) "Плитка, переключить на строки" else "Строки, переключить на плитку",
+                )
+            }
+        }
+        FilterChip(
+            selected = groupBySeries,
+            onClick = { groupBySeries = !groupBySeries },
+            label = { Text("Сгруппировать по сериям") },
+        )
+        if (groupBySeries) {
+            SeriesBookGroups(books, grid, prefs.showAgeOnShelf, onBook)
+        } else {
+            ShelfBooks(books, grid, prefs.showAgeOnShelf, onBook)
         }
     }
 }
