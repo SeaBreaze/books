@@ -347,6 +347,7 @@ internal fun BookScreen(
     onSeries: (Long) -> Unit,
     onBook: (Long) -> Unit,
     onPublisher: (Long) -> Unit,
+    onDeleted: () -> Unit,
 ) {
     val details by vm.selectedBook.collectAsStateWithLifecycle()
     val lent by vm.lentItems.collectAsStateWithLifecycle()
@@ -359,9 +360,11 @@ internal fun BookScreen(
     }
     val holder = lent.firstOrNull { it.book.id == bookId }
     var editing by remember(book.book.id) { mutableStateOf(false) }
+    var confirmDelete by remember(book.book.id) { mutableStateOf(false) }
     var shelfTitle by remember(book.book.id, book.book.title) { mutableStateOf(book.book.title) }
     var location by remember(book.book.id, book.book.location) { mutableStateOf(book.book.location.orEmpty()) }
     var worksText by remember(book.book.id) { mutableStateOf("") }
+    var workTypes by remember(book.book.id) { mutableStateOf(book.works.associate { it.workId to it.workType }) }
     var scanningContents by remember(book.book.id) { mutableStateOf(false) }
     var contentsBusy by remember(book.book.id) { mutableStateOf(false) }
     var editMessage by remember(book.book.id) { mutableStateOf<String?>(null) }
@@ -397,17 +400,18 @@ internal fun BookScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            IconButton(
-                onClick = {
-                    if (!editing) {
+            if (!editing) {
+                IconButton(
+                    onClick = {
                         worksText = book.works.joinToString("\n") { it.title }
                         shelfTitle = book.book.title
                         location = book.book.location.orEmpty()
-                    }
-                    editing = !editing
-                },
-            ) {
-                Icon(Icons.Outlined.Edit, contentDescription = "Редактировать")
+                        workTypes = book.works.associate { it.workId to it.workType }
+                        editing = true
+                    },
+                ) {
+                    Icon(Icons.Outlined.Edit, contentDescription = "Редактировать")
+                }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -440,7 +444,9 @@ internal fun BookScreen(
             LocationMenu(location, locations) { location = it }
             book.works.forEach { work ->
                 if (book.anthology) Text(work.title, fontWeight = FontWeight.Medium)
-                WorkTypeMenu(work.workType) { vm.updateWorkType(bookId, work.workId, it) }
+                WorkTypeMenu(workTypes[work.workId] ?: work.workType) { type ->
+                    workTypes = workTypes + (work.workId to type)
+                }
             }
             WorksEditor(
                 worksText = worksText,
@@ -463,19 +469,32 @@ internal fun BookScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Обновить с издательства и Читай-города") }
             editMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            Button(
-                onClick = {
-                    vm.saveBookEdits(
-                        bookId,
-                        shelfTitle,
-                        location,
-                        worksText,
-                        book.authors.joinToString(", ") { it.name },
-                    )
-                    editing = false
-                },
-                enabled = shelfTitle.isNotBlank(),
-            ) { Text("Сохранить") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        vm.saveBookEdits(
+                            bookId,
+                            shelfTitle,
+                            location,
+                            worksText,
+                            book.authors.joinToString(", ") { it.name },
+                            workTypes,
+                        )
+                        editing = false
+                    },
+                    enabled = shelfTitle.isNotBlank(),
+                ) { Text("Сохранить") }
+                OutlinedButton(
+                    onClick = {
+                        shelfTitle = book.book.title
+                        location = book.book.location.orEmpty()
+                        worksText = book.works.joinToString("\n") { it.title }
+                        workTypes = book.works.associate { it.workId to it.workType }
+                        editMessage = null
+                        editing = false
+                    },
+                ) { Text("Отмена") }
+            }
         }
         book.book.ageRating?.let { Text("Возраст: $it", style = MaterialTheme.typography.bodySmall) }
         RestrictionFlag.parse(book.book.restrictionFlags).forEach { code ->
@@ -532,6 +551,24 @@ internal fun BookScreen(
             Button(onClick = onLend, modifier = Modifier.fillMaxWidth()) { Text("Отдать") }
         } else {
             Button(onClick = { vm.giveBack(bookId) }, modifier = Modifier.fillMaxWidth()) { Text("Вернули") }
+        }
+        TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) { Text("Удалить") }
+        if (confirmDelete) {
+            AlertDialog(
+                onDismissRequest = { confirmDelete = false },
+                text = { Text("Вы точно хотите удалить эту книгу?") },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            confirmDelete = false
+                            vm.deleteBook(bookId, onDeleted)
+                        },
+                    ) { Text("Удалить") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDelete = false }) { Text("Отмена") }
+                },
+            )
         }
         book.seriesId?.let { seriesId ->
             Column(

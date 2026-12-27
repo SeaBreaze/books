@@ -244,6 +244,10 @@ interface BookDao {
     @Update
     suspend fun update(item: BookEntity)
 
+    /** Удаляет книгу. */
+    @Query("DELETE FROM books WHERE id = :id")
+    suspend fun delete(id: Long)
+
     /** Добавляет связи книги с произведениями. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertBookWorks(items: List<BookWorkEntity>)
@@ -295,6 +299,10 @@ interface SeriesDao {
     @Insert
     suspend fun insertEntry(item: SeriesEntryEntity): Long
 
+    /** Удаляет вхождения книги в серии. */
+    @Query("DELETE FROM series_entries WHERE bookId = :bookId")
+    suspend fun deleteForBook(bookId: Long)
+
     /** Читает вхождения книги в серии. */
     @Query("SELECT * FROM series_entries WHERE bookId = :bookId OR workId IN (:workIds)")
     suspend fun entriesForBook(bookId: Long, workIds: List<Long>): List<SeriesEntryEntity>
@@ -325,6 +333,14 @@ interface ReadingDao {
     /** Сохраняет запись. */
     @Update
     suspend fun update(item: ReadingRecordEntity)
+
+    /** Удаляет записи чтения книги. */
+    @Query("DELETE FROM reading_records WHERE bookId = :bookId")
+    suspend fun deleteForBook(bookId: Long)
+
+    /** Удаляет записи чтения произведения. */
+    @Query("DELETE FROM reading_records WHERE workId = :workId")
+    suspend fun deleteForWork(workId: Long)
 }
 
 @Dao
@@ -438,6 +454,10 @@ interface LoanDao {
     /** Сохраняет запись. */
     @Update
     suspend fun update(item: LoanEntity)
+
+    /** Удаляет выдачи книги. */
+    @Query("DELETE FROM loans WHERE bookId = :bookId")
+    suspend fun deleteForBook(bookId: Long)
 }
 
 @Dao
@@ -521,6 +541,18 @@ interface ReviewDao {
     /** Удаляет цитату. */
     @Query("DELETE FROM quotes WHERE id = :id")
     suspend fun deleteQuote(id: Long)
+
+    /** Удаляет оценки произведения. */
+    @Query("DELETE FROM work_ratings WHERE workId = :workId")
+    suspend fun deleteRatingsForWork(workId: Long)
+
+    /** Удаляет впечатления произведения. */
+    @Query("DELETE FROM impressions WHERE workId = :workId")
+    suspend fun deleteImpressionsForWork(workId: Long)
+
+    /** Удаляет цитаты произведения. */
+    @Query("DELETE FROM quotes WHERE workId = :workId")
+    suspend fun deleteQuotesForWork(workId: Long)
 }
 
 data class BookCard(

@@ -164,7 +164,7 @@ internal fun WishScreen(vm: LibraryViewModel, onScan: () -> Unit, onItem: (Long)
 /** Показывает карточку желаемой книги и найденные цены. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun WishDetailScreen(vm: LibraryViewModel, itemId: Long) {
+internal fun WishDetailScreen(vm: LibraryViewModel, itemId: Long, onPurchased: () -> Unit) {
     val items by vm.wishlistItems.collectAsStateWithLifecycle()
     val selected by vm.selectedWish.collectAsStateWithLifecycle()
     val busy by vm.priceBusy.collectAsStateWithLifecycle()
@@ -210,6 +210,6 @@ internal fun WishDetailScreen(vm: LibraryViewModel, itemId: Long) {
                 )
             }
         }
-        Button(onClick = { vm.purchase(item) }, modifier = Modifier.fillMaxWidth()) { Text("Куплено") }
+        Button(onClick = { vm.purchase(item, onPurchased) }, modifier = Modifier.fillMaxWidth()) { Text("Куплено") }
     }
 }

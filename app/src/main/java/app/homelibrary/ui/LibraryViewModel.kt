@@ -337,13 +337,30 @@ class LibraryViewModel(
         }
     }
 
-    /** Сохраняет название, место и список произведений книги. */
-    fun saveBookEdits(bookId: Long, title: String, location: String, worksText: String, authorsText: String) {
+    /** Сохраняет название, место, типы и список произведений книги. */
+    fun saveBookEdits(
+        bookId: Long,
+        title: String,
+        location: String,
+        worksText: String,
+        authorsText: String,
+        workTypes: Map<Long, String>,
+    ) {
         viewModelScope.launch {
             repository.updateShelfFields(bookId, title, location)
             val titles = worksText.lines().map { it.trim() }.filter { it.isNotBlank() }
             repository.replaceBookWorks(bookId, titles, authorsText)
+            workTypes.forEach { (workId, workType) -> repository.updateWorkType(workId, workType) }
             selectedBook.value = loadBook(bookId)
+        }
+    }
+
+    /** Удаляет книгу и закрывает её карточку. */
+    fun deleteBook(bookId: Long, onDeleted: () -> Unit) {
+        viewModelScope.launch {
+            repository.deleteBook(bookId)
+            selectedBook.value = null
+            onDeleted()
         }
     }
 
@@ -673,8 +690,8 @@ class LibraryViewModel(
         viewModelScope.launch { repository.deleteCriterion(id) }
     }
 
-    /** Отмечает желание купленным и переносит книгу на полку. */
-    fun purchase(item: WishlistUi) {
+    /** Отмечает желание купленным и ставит книгу на полку. */
+    fun purchase(item: WishlistUi, onDone: () -> Unit = {}) {
         viewModelScope.launch {
             val names = item.authors.split(",").map { it.trim() }.filter { it.isNotBlank() }
             val authorEntities = names.map { name ->
@@ -685,6 +702,7 @@ class LibraryViewModel(
                 )
             }
             repository.purchaseWishlistItem(item.item, authorEntities)
+            onDone()
         }
     }
 

@@ -577,7 +577,7 @@ class LibraryRepository(
         }
     }
 
-    /** Отмечает желание купленным и создаёт книгу на полке. */
+    /** Отмечает желание купленным и ставит книгу на полку с теми же данными карточки. */
     suspend fun purchaseWishlistItem(item: WishlistItemEntity, authors: List<AuthorEntity>): Long {
         db.wishlistDao().update(item.copy(isPurchased = true, updatedAt = System.currentTimeMillis()))
         val authorText = authors.joinToString(", ") { author ->
@@ -585,18 +585,20 @@ class LibraryRepository(
                 .filter { !it.isNullOrBlank() }
                 .joinToString(" ")
         }
+        val publisherName = item.publisherId?.let { db.catalogDao().getPublisher(it)?.name }.orEmpty()
         return saveDraftToShelf(
             draft = BookDraft(
                 isbn = item.isbn.orEmpty(),
                 title = item.title,
                 authors = authors.map { "${it.firstName} ${it.lastName}".trim() },
                 coverUrl = item.coverUri,
+                ageRating = item.ageRating,
                 source = "wishlist",
             ),
             title = item.title,
             authorsText = authorText,
             translatorsText = "",
-            publisherName = "",
+            publisherName = publisherName,
             year = null,
             pageCount = null,
             languageCode = null,
@@ -604,7 +606,31 @@ class LibraryRepository(
             location = null,
             extraWorks = emptyList(),
             genreName = null,
+            ageRating = item.ageRating,
         )
+    }
+
+    /** Удаляет книгу и записи, которые относятся только к ней. */
+    suspend fun deleteBook(bookId: Long) {
+        val workIds = db.bookDao().worksForBook(bookId).map { it.workId }
+        db.withTransaction {
+            db.loanDao().deleteForBook(bookId)
+            db.seriesDao().deleteForBook(bookId)
+            db.readingDao().deleteForBook(bookId)
+            db.bookDao().clearBookWorks(bookId)
+            db.bookDao().delete(bookId)
+            workIds.forEach { workId ->
+                if (db.bookDao().booksForWork(workId).isEmpty()) {
+                    db.reviewDao().deleteRatingsForWork(workId)
+                    db.reviewDao().deleteImpressionsForWork(workId)
+                    db.reviewDao().deleteQuotesForWork(workId)
+                    db.readingDao().deleteForWork(workId)
+                    db.workDao().clearAuthors(workId)
+                    db.workDao().clearGenres(workId)
+                    db.workDao().delete(workId)
+                }
+            }
+        }
     }
 
     /** Догружает карточки книг, которые ждали сеть. */

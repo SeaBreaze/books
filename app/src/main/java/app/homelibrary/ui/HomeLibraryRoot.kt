@@ -253,7 +253,7 @@ fun HomeLibraryRoot(
             }
             composable(Routes.WishItem) { entry ->
                 val id = entry.arguments?.getString("id")?.toLongOrNull() ?: return@composable
-                WishDetailScreen(vm, id)
+                WishDetailScreen(vm, id, onPurchased = { nav.popBackStack() })
             }
             composable(Routes.Lent) { LentScreen(vm, onBook = { nav.navigate("book/$it") }) }
             composable(Routes.People) {
@@ -310,6 +310,7 @@ fun HomeLibraryRoot(
                     },
                     onBook = { nav.navigate("book/$it") },
                     onPublisher = { nav.navigate("publisher/$it") },
+                    onDeleted = { nav.popBackStack() },
                 )
             }
             composable(Routes.Person) { entry ->
