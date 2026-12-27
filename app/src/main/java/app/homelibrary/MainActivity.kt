@@ -23,6 +23,7 @@ import app.homelibrary.ui.theme.LocalSetDarkTheme
 import app.homelibrary.ui.theme.ThemeStore
 
 class MainActivity : ComponentActivity() {
+    /** Показывает корневой экран приложения и принимает возврат из Яндекс ID. */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

@@ -14,6 +14,7 @@ val Montserrat = FontFamily(
     Font(R.font.montserrat_bold, FontWeight.Bold),
 )
 
+/** Подставляет шрифт Montserrat в стиль текста. */
 private fun TextStyle.montserrat(): TextStyle = copy(fontFamily = Montserrat)
 
 val HomeLibraryTypography = Typography().run {

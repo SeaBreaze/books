@@ -18,6 +18,7 @@ class LinkPreviewRepository(
         .readTimeout(15, TimeUnit.SECONDS)
         .build(),
 ) {
+    /** Находит ссылки в тексте. */
     fun extractUrls(text: String): List<String> {
         return Regex("""https?://[^\s]+""")
             .findAll(text)
@@ -26,6 +27,7 @@ class LinkPreviewRepository(
             .toList()
     }
 
+    /** Загружает заголовок и описание страницы по ссылке. */
     suspend fun preview(url: String): LinkPreview? = withContext(Dispatchers.IO) {
         runCatching {
             val request = Request.Builder()
@@ -51,6 +53,7 @@ class LinkPreviewRepository(
         }.getOrNull()
     }
 
+    /** Читает meta-тег страницы. */
     private fun meta(html: String, property: String): String? {
         val patterns = listOf(
             """<meta[^>]+(?:property|name)=["']$property["'][^>]+content=["']([^"']+)["']""",
@@ -62,6 +65,7 @@ class LinkPreviewRepository(
         return null
     }
 
+    /** Убирает HTML-теги из текста превью. */
     private fun strip(value: String): String {
         return value
             .replace(Regex("<[^>]+>"), " ")

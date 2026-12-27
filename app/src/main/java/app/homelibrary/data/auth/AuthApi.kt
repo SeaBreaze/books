@@ -16,9 +16,11 @@ class AuthApi {
         .build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
+    /** Входит по почте и паролю и возвращает сессию. */
     suspend fun login(server: String, email: String, password: String): AuthSession =
         post(server, "/auth/login", JSONObject().put("email", email).put("password", password), server)
 
+    /** Регистрирует пользователя и возвращает сессию. */
     suspend fun register(
         server: String,
         firstName: String,
@@ -44,6 +46,7 @@ class AuthApi {
         server,
     )
 
+    /** Завершает регистрацию после входа через Яндекс ID. */
     suspend fun completeYandex(
         server: String,
         ticket: String,
@@ -67,6 +70,7 @@ class AuthApi {
         server,
     )
 
+    /** Читает профиль текущего пользователя по токену. */
     suspend fun me(server: String, token: String): AuthSession = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(server.trimEnd('/') + "/auth/me")
@@ -88,6 +92,7 @@ class AuthApi {
         }
     }
 
+    /** Удаляет аккаунт на сервере. */
     suspend fun deleteAccount(server: String, token: String) = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(server.trimEnd('/') + "/auth/me")
@@ -99,6 +104,7 @@ class AuthApi {
         }
     }
 
+    /** Удаляет аккаунт и данные на сервере после проверки пароля. */
     suspend fun wipeAccount(server: String, token: String, password: String) = withContext(Dispatchers.IO) {
         val payload = JSONObject().put("password", password)
         val request = Request.Builder()
@@ -112,6 +118,7 @@ class AuthApi {
         }
     }
 
+    /** Отправляет JSON на сервер и собирает сессию из ответа. */
     private suspend fun post(server: String, path: String, payload: JSONObject, savedServer: String): AuthSession =
         withContext(Dispatchers.IO) {
             val request = Request.Builder()

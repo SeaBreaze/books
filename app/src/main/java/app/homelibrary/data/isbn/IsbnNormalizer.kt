@@ -1,6 +1,7 @@
 package app.homelibrary.data.isbn
 
 object IsbnNormalizer {
+    /** Приводит ISBN-10 или ISBN-13 к проверенному ISBN-13. */
     fun normalizeToIsbn13(raw: String): String? {
         val compact = raw.uppercase().filter { it.isDigit() || it == 'X' }
         return when (compact.length) {
@@ -10,6 +11,7 @@ object IsbnNormalizer {
         }
     }
 
+    /** Проверяет контрольную сумму ISBN-13. */
     fun isValidIsbn13(isbn13: String): Boolean {
         if (isbn13.length != 13 || isbn13.any { !it.isDigit() }) return false
         if (!isbn13.startsWith("978") && !isbn13.startsWith("979")) return false
@@ -20,6 +22,7 @@ object IsbnNormalizer {
         return sum % 10 == 0
     }
 
+    /** Переводит ISBN-10 в ISBN-13. */
     private fun convertIsbn10(isbn10: String): String? {
         if (isbn10.length != 10) return null
         val body = isbn10.dropLast(1)
@@ -34,6 +37,7 @@ object IsbnNormalizer {
         return isbn12 + check13
     }
 
+    /** Считает контрольную цифру ISBN-13. */
     private fun isbn13CheckDigit(isbn12: String): Int {
         val sum = isbn12.mapIndexed { index, char ->
             val digit = char.digitToInt()

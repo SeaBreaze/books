@@ -194,6 +194,7 @@ data class BookEntity(
     val ageRating: String? = null,
     val restrictionFlags: String? = null,
     val restrictionNote: String? = null,
+    @ColumnInfo(defaultValue = "0") val catalogPending: Boolean = false,
     @ColumnInfo(defaultValue = "") val syncId: String = "",
     @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
 )
@@ -453,6 +454,7 @@ object RestrictionFlag {
 
     val ALL = listOf(PROFANITY, FOREIGN_AGENT, DRUGS, ADULT_INFO, EXTREMIST)
 
+    /** Возвращает подпись статуса или ограничения. */
     fun label(code: String): String = when (code) {
         PROFANITY -> "содержит нецензурную брань"
         FOREIGN_AGENT -> "материал произведён иностранным агентом"
@@ -462,9 +464,11 @@ object RestrictionFlag {
         else -> code
     }
 
+    /** Разбирает сохранённую строку ограничений или карточку книги. */
     fun parse(raw: String?): Set<String> =
         raw.orEmpty().split(',').map { it.trim() }.filter { it.isNotBlank() }.toSet()
 
+    /** Собирает выбранные ограничения в строку для хранения. */
     fun join(flags: Set<String>): String? =
         flags.filter { it in ALL }.sorted().joinToString(",").ifBlank { null }
 }
@@ -476,6 +480,10 @@ data class RatingCriterionEntity(
     val position: Int = 0,
     @ColumnInfo(defaultValue = "") val syncId: String = "",
     @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
+    @ColumnInfo(defaultValue = "star") val icon: String = "star",
+    @ColumnInfo(defaultValue = "0") val hideForNew: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val hidden: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val builtIn: Boolean = false,
 )
 
 @Entity(

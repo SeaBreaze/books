@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import app.homelibrary.ui.theme.LocalDarkTheme
 import app.homelibrary.ui.theme.LocalSetDarkTheme
 
+/** Переключает светлую и тёмную тему. */
 @Composable
 fun ThemeModeToggle(modifier: Modifier = Modifier) {
     val dark = LocalDarkTheme.current
@@ -33,6 +34,7 @@ fun ThemeModeToggle(modifier: Modifier = Modifier) {
     }
 }
 
+/** Переключает тему кнопкой со значком. */
 @Composable
 fun ThemeModeIconButton() {
     val dark = LocalDarkTheme.current

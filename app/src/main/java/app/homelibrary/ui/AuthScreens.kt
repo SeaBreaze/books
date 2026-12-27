@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import app.homelibrary.data.auth.AppServer
 import app.homelibrary.data.auth.AuthApi
 import app.homelibrary.data.auth.AuthMode
 import app.homelibrary.data.auth.AuthSession
@@ -42,6 +43,7 @@ import kotlinx.coroutines.launch
 
 private enum class AuthPage { LOGIN, REGISTER, CONSENT, PRIVACY }
 
+/** Показывает вход, регистрацию и юридические документы. */
 @Composable
 fun AuthGate(
     store: AuthStore,
@@ -53,7 +55,7 @@ fun AuthGate(
     val scope = rememberCoroutineScope()
     val api = remember { AuthApi() }
     var page by remember { mutableStateOf(if (yandexTicket.isNullOrBlank()) AuthPage.LOGIN else AuthPage.REGISTER) }
-    var serverUrl by remember { mutableStateOf(store.read().serverUrl) }
+    val serverUrl = AppServer.URL
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var firstName by remember { mutableStateOf("") }
@@ -117,7 +119,6 @@ fun AuthGate(
             }
             AuthPage.LOGIN -> {
                 Text("Вход", style = MaterialTheme.typography.headlineMedium)
-                OutlinedTextField(serverUrl, { serverUrl = it }, label = { Text("Адрес сервера") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(email, { email = it }, label = { Text("Почта") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(
                     password,
@@ -138,7 +139,6 @@ fun AuthGate(
                         scope.launch {
                             busy = true
                             error = null
-                            store.saveServer(serverUrl)
                             val result = runCatching { api.login(serverUrl, email.trim(), password) }
                             busy = false
                             result.onSuccess {
@@ -152,7 +152,6 @@ fun AuthGate(
                 ) { Text(if (busy) "Входим…" else "Войти") }
                 OutlinedButton(
                     onClick = {
-                        store.saveServer(serverUrl)
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(serverUrl.trimEnd('/') + "/auth/yandex?from=app")))
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -167,7 +166,6 @@ fun AuthGate(
             }
             AuthPage.REGISTER -> {
                 Text("Регистрация", style = MaterialTheme.typography.headlineMedium)
-                OutlinedTextField(serverUrl, { serverUrl = it }, label = { Text("Адрес сервера") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(firstName, { firstName = it }, label = { Text("Имя") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(lastName, { lastName = it }, label = { Text("Фамилия") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(email, { email = it }, label = { Text("Почта") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -225,7 +223,6 @@ fun AuthGate(
                         scope.launch {
                             busy = true
                             error = null
-                            store.saveServer(serverUrl)
                             val result = runCatching {
                                 if (!yandexTicket.isNullOrBlank()) {
                                     api.completeYandex(serverUrl, yandexTicket, firstName, lastName, email, profileOpen, consent, ageConfirmed)
@@ -269,6 +266,7 @@ fun AuthGate(
     }
 }
 
+/** Показывает текст согласия или политики построчно. */
 @Composable
 private fun LegalMarkdown(
     text: String,

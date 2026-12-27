@@ -21,6 +21,7 @@ import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
+/** Показывает превью камеры и передаёт распознанный ISBN. */
 @Composable
 fun IsbnCameraPreview(
     modifier: Modifier = Modifier,

@@ -8,6 +8,7 @@ object PublisherBookParser {
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
     )
 
+    /** Разбирает сохранённую строку ограничений или карточку книги. */
     fun parse(html: String, isbnHint: String?, publisherName: String?): BookDraft? {
         val fromLd = parseJsonLd(html, isbnHint, publisherName)
         val isbn = fromLd?.isbn?.ifBlank { null }
@@ -35,10 +36,12 @@ object PublisherBookParser {
             seriesName = series,
             annotation = annotation,
             ageRating = age,
+            restrictionFlags = RestrictionParser.parse(listOfNotNull(annotation, html).joinToString("\n")),
             source = "publisher",
         )
     }
 
+    /** Достаёт ISBN из HTML страницы. */
     fun isbnFromHtml(html: String): String? {
         val labeled = Regex("""ISBN[^0-9]{0,40}([0-9\-Xx]{10,20})""", RegexOption.IGNORE_CASE)
             .find(html)?.groupValues?.get(1)
@@ -46,6 +49,7 @@ object PublisherBookParser {
             ?: Regex("""97[89][\d\-]{10,16}""").find(html)?.value?.let(IsbnNormalizer::normalizeToIsbn13)
     }
 
+    /** Проверяет, что HTML похож на карточку нужной книги. */
     fun looksLikeBookPage(html: String, isbn: String?): Boolean {
         if (html.contains("search-results--not-found")) return false
         val pageIsbn = isbnFromHtml(html)
@@ -56,6 +60,7 @@ object PublisherBookParser {
             html.contains("Страниц")
     }
 
+    /** Собирает ссылки на карточки книг со страницы поиска. */
     fun bookLinks(html: String, baseUrl: String): List<String> {
         val hrefs = Regex("""href=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
             .findAll(html)
@@ -76,6 +81,7 @@ object PublisherBookParser {
         }.distinct()
     }
 
+    /** Читает карточку книги из JSON-LD. */
     private fun parseJsonLd(html: String, isbnHint: String?, publisherName: String?): BookDraft? {
         JSON_LD.findAll(html).forEach { match ->
             parseJsonBlock(match.groupValues[1], isbnHint, publisherName)?.let { return it }
@@ -83,6 +89,7 @@ object PublisherBookParser {
         return null
     }
 
+    /** Читает поля книги из одного блока JSON-LD. */
     private fun parseJsonBlock(raw: String, isbnHint: String?, publisherName: String?): BookDraft? {
         val json = raw.trim()
         if (!json.contains("Product") && !json.contains("Book")) return null
@@ -108,12 +115,14 @@ object PublisherBookParser {
         )
     }
 
+    /** Достаёт авторов из HTML. */
     private fun authorsFromHtml(html: String): List<String> {
         val labeled = Regex("""Автор(?:ы)?:?\s*</[^>]+>\s*<[^>]+>([^<]+)""", RegexOption.IGNORE_CASE)
             .find(html)?.groupValues?.get(1)
         return labeled?.split(",", ";")?.map { it.trim() }?.filter { it.isNotBlank() }.orEmpty()
     }
 
+    /** Достаёт число страниц из HTML. */
     private fun pagesFromHtml(html: String): Int? {
         val patterns = listOf(
             """Страниц(?:ы)?\s*:?\s*(?:<[^>]+>|&nbsp;|\s)*(\d{2,4})""",
@@ -128,11 +137,13 @@ object PublisherBookParser {
         return null
     }
 
+    /** Достаёт год издания из HTML. */
     private fun yearFromHtml(html: String): Int? {
         return Regex("""(?:Год(?: издания)?|Дата выхода)[^0-9]{0,40}((?:19|20)\d{2})""", RegexOption.IGNORE_CASE)
             .find(html)?.groupValues?.get(1)?.toIntOrNull()
     }
 
+    /** Достаёт возрастную маркировку из HTML. */
     private fun ageFromHtml(html: String): String? {
         AgeRating.ALL.firstOrNull { html.contains(it) }?.let { return it }
         return normalizeAge(
@@ -141,15 +152,18 @@ object PublisherBookParser {
         )
     }
 
+    /** Достаёт серию из HTML. */
     private fun seriesFromHtml(html: String): String? {
         return Regex("""Серия:?\s*</[^>]+>\s*<[^>]+>([^<]+)""", RegexOption.IGNORE_CASE)
             .find(html)?.groupValues?.get(1)?.trim()?.ifBlank { null }
     }
 
+    /** Достаёт аннотацию из HTML. */
     private fun descriptionFromHtml(html: String): String? {
         return usefulAnnotation(meta(html, "og:description") ?: meta(html, "description"))
     }
 
+    /** Проверяет, что аннотация достаточно содержательная. */
     private fun usefulAnnotation(raw: String?): String? {
         val value = raw?.trim().orEmpty()
         if (value.length < 40) return null
@@ -157,6 +171,7 @@ object PublisherBookParser {
         return value
     }
 
+    /** Читает meta-тег страницы. */
     private fun meta(html: String, property: String): String? {
         val patterns = listOf(
             """<meta[^>]+(?:property|name)=["']$property["'][^>]+content=["']([^"']+)["']""",
@@ -168,27 +183,32 @@ object PublisherBookParser {
         return null
     }
 
+    /** Читает первое строковое поле JSON. */
     private fun firstJsonString(json: String, key: String): String? {
         val match = Regex(""""$key"\s*:\s*"((?:\\.|[^"\\])*)"""").find(json) ?: return null
         return unescape(match.groupValues[1]).ifBlank { null }
     }
 
+    /** Читает первую строку из JSON-массива. */
     private fun firstJsonArrayString(json: String, key: String): String? {
         val block = Regex(""""$key"\s*:\s*\[(.*?)]""", setOf(RegexOption.DOT_MATCHES_ALL)).find(json) ?: return null
         return Regex(""""((?:\\.|[^"\\])*)"""").find(block.groupValues[1])?.groupValues?.get(1)?.let(::unescape)
     }
 
+    /** Читает первое числовое поле JSON. */
     private fun firstJsonNumber(json: String, key: String): Int? {
         val match = Regex(""""$key"\s*:\s*"?(\d+)""").find(json) ?: return null
         return match.groupValues[1].toIntOrNull()?.takeIf { it > 0 }
     }
 
+    /** Читает имя из вложенного JSON-объекта. */
     private fun nestedName(json: String, key: String): String? {
         val block = Regex(""""$key"\s*:\s*\{(.*?)\}""", setOf(RegexOption.DOT_MATCHES_ALL)).find(json)
             ?: return firstJsonString(json, key)
         return firstJsonString(block.groupValues[1], "name")
     }
 
+    /** Читает список имён из JSON. */
     private fun jsonNames(json: String, key: String): List<String> {
         val array = Regex(""""$key"\s*:\s*\[(.*?)]""", setOf(RegexOption.DOT_MATCHES_ALL)).find(json)
         if (array != null) {
@@ -201,6 +221,7 @@ object PublisherBookParser {
         return listOfNotNull(nestedName(json, key) ?: firstJsonString(json, key))
     }
 
+    /** Раскодирует HTML-сущности в тексте. */
     private fun unescape(value: String): String {
         return value
             .replace("\\n", "\n")
@@ -211,6 +232,7 @@ object PublisherBookParser {
             .trim()
     }
 
+    /** Превращает относительную ссылку в полный адрес. */
     private fun absolutize(url: String?, html: String): String? {
         if (url.isNullOrBlank()) return null
         if (url.startsWith("http")) return url.replace("http://", "https://")
@@ -218,11 +240,13 @@ object PublisherBookParser {
         return if (url.startsWith("/")) origin + url else "$origin/$url"
     }
 
+    /** Возвращает схему и хост адреса. */
     private fun origin(url: String): String {
         val match = Regex("""https?://[^/]+""").find(url) ?: return url.trimEnd('/')
         return match.value
     }
 
+    /** Приводит возрастную маркировку к виду 0+, 6+, 12+, 16+ или 18+. */
     private fun normalizeAge(raw: String?): String? {
         val value = raw?.trim().orEmpty()
         if (value.isBlank()) return null

@@ -11,12 +11,13 @@ data class AuthSession(
     val firstName: String = "",
     val lastName: String = "",
     val userId: String = "",
-    val serverUrl: String = "http://10.0.2.2:3000/api",
+    val serverUrl: String = AppServer.URL,
 )
 
 class AuthStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("auth", Context.MODE_PRIVATE)
 
+    /** Читает сохранённую сессию входа. */
     fun read(): AuthSession {
         val mode = when (prefs.getString(KEY_MODE, "none")) {
             "guest" -> AuthMode.GUEST
@@ -30,10 +31,11 @@ class AuthStore(context: Context) {
             firstName = prefs.getString(KEY_FIRST, "").orEmpty(),
             lastName = prefs.getString(KEY_LAST, "").orEmpty(),
             userId = prefs.getString(KEY_USER, "").orEmpty(),
-            serverUrl = prefs.getString(KEY_SERVER, "http://10.0.2.2:3000/api").orEmpty().ifBlank { "http://10.0.2.2:3000/api" },
+            serverUrl = AppServer.URL,
         )
     }
 
+    /** Сохраняет гостевой вход без синхронизации. */
     fun saveGuest(serverUrl: String) {
         prefs.edit()
             .putString(KEY_MODE, "guest")
@@ -42,6 +44,7 @@ class AuthStore(context: Context) {
             .apply()
     }
 
+    /** Сохраняет сессию аккаунта. */
     fun saveAccount(session: AuthSession) {
         prefs.edit()
             .putString(KEY_MODE, "account")
@@ -54,10 +57,12 @@ class AuthStore(context: Context) {
             .apply()
     }
 
+    /** Сохраняет адрес сервера. */
     fun saveServer(serverUrl: String) {
         prefs.edit().putString(KEY_SERVER, serverUrl).apply()
     }
 
+    /** Удаляет сохранённую сессию входа. */
     fun clear() {
         prefs.edit().clear().apply()
     }

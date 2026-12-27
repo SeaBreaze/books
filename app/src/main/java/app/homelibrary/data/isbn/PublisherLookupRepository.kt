@@ -15,6 +15,7 @@ class PublisherLookupRepository(
         .cookieJar(okhttp3.CookieJar.NO_COOKIES)
         .build(),
 ) {
+    /** Ищет карточку книги на сайте издательства по ISBN или названию. */
     fun lookup(
         isbn: String?,
         title: String,
@@ -41,6 +42,7 @@ class PublisherLookupRepository(
         return null
     }
 
+    /** Ищет автора или книгу на сайте МИФ. */
     private fun lookupMif(isbn: String?, title: String, site: ResolvedSite): BookDraft? {
         val queries = listOfNotNull(title.takeIf { it.isNotBlank() }, isbn, isbn?.let(::dashedGuess))
         queries.forEach { query ->
@@ -75,6 +77,7 @@ class PublisherLookupRepository(
         return null
     }
 
+    /** Разбирает HTML, если это карточка нужной книги. */
     private fun parseIfBook(html: String, isbn: String?, publisherName: String): BookDraft? {
         if (!PublisherBookParser.looksLikeBookPage(html, isbn)) return null
         val parsed = PublisherBookParser.parse(html, isbn, publisherName) ?: return null
@@ -82,6 +85,7 @@ class PublisherLookupRepository(
         return parsed.takeIf { it.title.isNotBlank() }
     }
 
+    /** Находит сайт издательства по имени и каталогу. */
     private fun resolve(publisherName: String?, catalog: List<PublisherEntity>): ResolvedSite? {
         val matched = PublisherSites.match(publisherName)
         val fromDb = catalog.firstOrNull { entity ->
@@ -93,11 +97,13 @@ class PublisherLookupRepository(
         return ResolvedSite(fromDb?.name ?: matched?.name ?: publisherName.orEmpty(), website, search)
     }
 
+    /** Собирает варианты ISBN для поиска на сайте издательства. */
     private fun isbnQueries(isbn: String): List<String> {
         val dashed = dashedGuess(isbn)
         return listOfNotNull(dashed, isbn, isbn.dropLast(1) + "-" + isbn.last()).distinct()
     }
 
+    /** Собирает ISBN с дефисами для поиска. */
     private fun dashedGuess(isbn: String): String? {
         if (isbn.length != 13) return null
         return if (isbn.startsWith("9785") || isbn.startsWith("9795")) {
@@ -107,6 +113,7 @@ class PublisherLookupRepository(
         }
     }
 
+    /** Скачивает HTML страницы. */
     private fun getHtml(url: String): String? = runCatching {
         val request = Request.Builder()
             .url(url)

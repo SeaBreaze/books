@@ -34,4 +34,12 @@ class ReadingRulesTest {
         assertEquals(ReadingStatus.READING, ReadingRules.workStatus(20, links, records))
         assertEquals(ReadingStatus.READ, ReadingRules.bookStatus(1, links.filter { it.bookId == 1L }, links, records))
     }
+
+    @Test
+    fun singleVolumeNumberUsesWorkStatus() {
+        val links = listOf(BookWorkEntity(bookId = 1, workId = 30, volumeNumber = 1))
+        val records = listOf(ReadingRecordEntity(id = 1, workId = 30, status = ReadingStatus.READ))
+        assertEquals(false, ReadingRules.bookIsMultiVolume(links, links))
+        assertEquals(ReadingStatus.READ, ReadingRules.bookStatus(1, links, links, records))
+    }
 }

@@ -1,6 +1,8 @@
 package app.homelibrary.data.isbn
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import app.homelibrary.data.db.AgeRating
 import app.homelibrary.data.db.LibraryDatabase
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +27,9 @@ class IsbnLookupRepository(
         .cookieJar(okhttp3.CookieJar.NO_COOKIES)
         .build(),
     private val publisherLookup: PublisherLookupRepository = PublisherLookupRepository(htmlClient),
+    private val catalog: CatalogClient = CatalogClient(),
 ) {
+    /** Ищет сведения во внешнем источнике. */
     suspend fun lookup(raw: String): Result<BookDraft> = withContext(Dispatchers.IO) {
         if (ChitaiGorodLinkParser.isChitaiUrl(raw)) {
             return@withContext lookupByChitaiUrl(raw)
@@ -36,11 +40,20 @@ class IsbnLookupRepository(
         val existingBook = database.bookDao().findByIsbn(isbn)
         val existingWish = database.wishlistDao().findOpenByIsbn(isbn)
 
-        val remote = enrichFromPublisher(
-            lookupChitaiGorod(isbn)
-                ?: lookupGoogleBooks(isbn)
-                ?: lookupOpenLibrary(isbn),
-        )
+        if (!isOnline()) {
+            return@withContext Result.success(
+                BookDraft(
+                    isbn = isbn,
+                    title = existingBook?.title.orEmpty(),
+                    source = "pending",
+                    existingBookId = existingBook?.id,
+                    existingWishlistId = existingWish?.id,
+                    catalogPending = existingBook == null,
+                ),
+            )
+        }
+
+        val remote = lookupRemote(isbn)
 
         if (remote == null && existingBook == null && existingWish == null) {
             return@withContext Result.success(
@@ -62,6 +75,7 @@ class IsbnLookupRepository(
         Result.success(draft)
     }
 
+    /** Ищет книгу по ссылке на товар Читай-города. */
     private suspend fun lookupByChitaiUrl(raw: String): Result<BookDraft> {
         val url = ChitaiGorodLinkParser.normalizeProductUrl(raw)
             ?: return Result.failure(IllegalArgumentException("Нужна ссылка на книгу из Читай-города"))
@@ -69,14 +83,17 @@ class IsbnLookupRepository(
             ?: return Result.failure(IllegalStateException("Не удалось открыть страницу Читай-города. Попробуйте ещё раз или введите ISBN"))
         val parsed = ChitaiGorodLinkParser.parseProductHtml(html)
             ?: return Result.failure(IllegalStateException("Не удалось прочитать карточку книги"))
-        val isbn = parsed.isbn.takeIf { it.isNotBlank() }
+        val isbn = parsed.isbn.takeIf { it.isNotBlank() }?.let { IsbnNormalizer.normalizeToIsbn13(it) ?: it }
         val existingBook = isbn?.let { database.bookDao().findByIsbn(it) }
         val existingWish = isbn?.let { database.wishlistDao().findOpenByIsbn(it) }
-        val remote = enrichFromPublisher(
-            parsed.takeIf { it.title.isNotBlank() }
-                ?: isbn?.let { lookupGoogleBooks(it) ?: lookupOpenLibrary(it) }
-                ?: parsed,
-        ) ?: parsed
+        val remote = if (isbn != null) {
+            lookupRemote(isbn)
+        } else {
+            enrichFromPublisher(parsed.takeIf { it.title.isNotBlank() } ?: parsed)
+        } ?: enrichFromPublisher(parsed) ?: parsed
+        if (isbn != null && remote.title.isNotBlank() && remote.source != "server") {
+            catalog.save(remote.copy(isbn = isbn), database.catalogDao().setting("accessToken").orEmpty())
+        }
         return Result.success(
             remote.copy(
                 isbn = isbn ?: remote.isbn,
@@ -88,6 +105,31 @@ class IsbnLookupRepository(
         )
     }
 
+    /** Ищет карточку сначала на сервере, затем во внешних источниках. */
+    suspend fun lookupRemote(isbn: String): BookDraft? {
+        catalog.find(isbn)?.let { found ->
+            return enrichFromPublisher(found) ?: found
+        }
+        val remote = enrichFromPublisher(
+            lookupChitaiGorod(isbn)
+                ?: lookupGoogleBooks(isbn)
+                ?: lookupOpenLibrary(isbn),
+        )
+        if (remote != null && remote.title.isNotBlank()) {
+            catalog.save(remote, database.catalogDao().setting("accessToken").orEmpty())
+        }
+        return remote
+    }
+
+    /** Проверяет, есть ли сеть для загрузки карточки. */
+    fun isOnline(): Boolean {
+        val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = connectivity.activeNetwork ?: return false
+        val capabilities = connectivity.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    /** Дополняет черновик данными с сайта издательства. */
     private suspend fun enrichFromPublisher(base: BookDraft?): BookDraft? {
         if (base == null) return null
         val publisherCard = publisherLookup.lookup(
@@ -99,6 +141,7 @@ class IsbnLookupRepository(
         return BookDraftMerger.merge(base, publisherCard)
     }
 
+    /** Скачивает обложку и сохраняет файл на устройстве. */
     suspend fun saveCoverLocally(isbn: String, coverUrl: String?): String? = withContext(Dispatchers.IO) {
         if (coverUrl.isNullOrBlank()) return@withContext null
         runCatching {
@@ -114,6 +157,7 @@ class IsbnLookupRepository(
         }.getOrNull()
     }
 
+    /** Ищет книгу в каталоге Читай-города по ISBN. */
     private fun lookupChitaiGorod(isbn: String): BookDraft? {
         return runCatching {
             ensureChitaiSession()
@@ -141,6 +185,7 @@ class IsbnLookupRepository(
         }.getOrNull()
     }
 
+    /** Собирает черновик книги из ответа Читай-города. */
     private fun parseChitai(isbn: String, product: JSONObject, card: JSONObject?): BookDraft {
         val source = card?.optJSONObject("data") ?: card ?: product
         val title = firstString(source, "title", "name")
@@ -175,10 +220,12 @@ class IsbnLookupRepository(
             seriesName = series,
             annotation = annotation,
             ageRating = ageRating,
+            restrictionFlags = RestrictionParser.parse(listOfNotNull(annotation, source.toString()).joinToString("\n")),
             source = "chitai-gorod",
         )
     }
 
+    /** Ищет книгу в Google Books по ISBN. */
     private fun lookupGoogleBooks(isbn: String): BookDraft? {
         return runCatching {
             val json = getJson("https://www.googleapis.com/books/v1/volumes?q=isbn:$isbn") ?: return null
@@ -209,6 +256,7 @@ class IsbnLookupRepository(
         }.getOrNull()
     }
 
+    /** Ищет книгу в Open Library по ISBN. */
     private fun lookupOpenLibrary(isbn: String): BookDraft? {
         lookupOpenLibraryBooksApi(isbn)?.let { return it }
         lookupOpenLibrarySearch(isbn)?.let { return it }
@@ -218,6 +266,7 @@ class IsbnLookupRepository(
         }.getOrNull()
     }
 
+    /** Ищет книгу в Open Library Books API. */
     private fun lookupOpenLibraryBooksApi(isbn: String): BookDraft? {
         return runCatching {
             val json = getJson(
@@ -245,6 +294,7 @@ class IsbnLookupRepository(
         }.getOrNull()
     }
 
+    /** Ищет книгу в поиске Open Library. */
     private fun lookupOpenLibrarySearch(isbn: String): BookDraft? {
         return runCatching {
             val json = getJson("https://openlibrary.org/search.json?isbn=$isbn") ?: return null
@@ -267,6 +317,7 @@ class IsbnLookupRepository(
         }.getOrNull()
     }
 
+    /** Собирает черновик из издания Open Library. */
     private fun parseOpenLibraryEdition(isbn: String, json: JSONObject): BookDraft? {
         val title = json.optString("title")
         if (title.isBlank()) return null
@@ -302,6 +353,7 @@ class IsbnLookupRepository(
         )
     }
 
+    /** Открывает главную Читай-города, чтобы получить cookie сессии. */
     private fun ensureChitaiSession() {
         val request = Request.Builder()
             .url("https://www.chitai-gorod.ru/")
@@ -312,6 +364,7 @@ class IsbnLookupRepository(
         client.newCall(request).execute().close()
     }
 
+    /** Скачивает HTML карточки Читай-города с повторными попытками. */
     private suspend fun fetchProductHtml(url: String): String? {
         repeat(3) { attempt ->
             val html = getHtml(url)
@@ -321,6 +374,7 @@ class IsbnLookupRepository(
         return null
     }
 
+    /** Проверяет, что страница является карточкой товара, а не защитой сайта. */
     private fun isProductHtml(html: String): Boolean {
         if (html.contains("DDoS-Guard", ignoreCase = true) || html.contains("ddos-guard", ignoreCase = true)) {
             return false
@@ -328,6 +382,7 @@ class IsbnLookupRepository(
         return html.contains("application/ld+json") || html.contains("isbn", ignoreCase = true)
     }
 
+    /** Скачивает HTML страницы. */
     private fun getHtml(url: String): String? = runCatching {
         val request = Request.Builder()
             .url(url)
@@ -341,6 +396,7 @@ class IsbnLookupRepository(
         }
     }.getOrNull()
 
+    /** Скачивает JSON по адресу. */
     private fun getJson(url: String, chitai: Boolean = false): JSONObject? {
         val builder = Request.Builder()
             .url(url)
@@ -359,6 +415,7 @@ class IsbnLookupRepository(
         }
     }
 
+    /** Выбирает товар Читай-города с нужным ISBN. */
     private fun findMatchingProduct(items: JSONArray, isbn: String): JSONObject? {
         var fallback: JSONObject? = null
         for (i in 0 until items.length()) {
@@ -374,6 +431,7 @@ class IsbnLookupRepository(
         return fallback
     }
 
+    /** Читает первое непустое строковое поле JSON. */
     private fun firstString(json: JSONObject, vararg keys: String): String? {
         keys.forEach { key ->
             val value = json.optString(key)
@@ -382,6 +440,7 @@ class IsbnLookupRepository(
         return null
     }
 
+    /** Читает первое целое поле JSON. */
     private fun firstInt(json: JSONObject, vararg keys: String): Int? {
         keys.forEach { key ->
             if (json.has(key) && !json.isNull(key)) {
@@ -393,11 +452,13 @@ class IsbnLookupRepository(
         return null
     }
 
+    /** Читает список строк или имён из JSON. */
     private fun stringList(json: JSONObject, key: String): List<String> {
         val array = json.optJSONArray(key) ?: return emptyList()
         return jsonStringList(array)
     }
 
+    /** Читает список строк из JSON-массива. */
     private fun jsonStringList(array: JSONArray?): List<String> {
         if (array == null) return emptyList()
         return buildList {
@@ -414,6 +475,7 @@ class IsbnLookupRepository(
         }
     }
 
+    /** Приводит возрастную маркировку к виду 0+, 6+, 12+, 16+ или 18+. */
     private fun normalizeAge(raw: String?): String? {
         val value = raw?.trim().orEmpty()
         if (value.isBlank()) return null
@@ -428,6 +490,7 @@ class IsbnLookupRepository(
         }
     }
 
+    /** Переводит трёхбуквенный код языка в двухбуквенный. */
     private fun iso6392To1(code: String): String? = when (code.lowercase()) {
         "rus" -> "ru"
         "eng" -> "en"
@@ -450,11 +513,13 @@ class IsbnLookupRepository(
 private class SimpleCookieJar : okhttp3.CookieJar {
     private val store = mutableListOf<okhttp3.Cookie>()
 
+    /** Сохраняет cookie из ответа. */
     override fun saveFromResponse(url: okhttp3.HttpUrl, cookies: List<okhttp3.Cookie>) {
         store.removeAll { existing -> cookies.any { it.name == existing.name && it.domain == existing.domain } }
         store.addAll(cookies)
     }
 
+    /** Отдаёт cookie для запроса. */
     override fun loadForRequest(url: okhttp3.HttpUrl): List<okhttp3.Cookie> {
         return store.filter { it.matches(url) }
     }

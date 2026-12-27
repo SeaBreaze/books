@@ -1,0 +1,584 @@
+package app.homelibrary.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.ViewAgenda
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import app.homelibrary.data.db.AgeRating
+import app.homelibrary.data.db.BookFormat
+import app.homelibrary.data.db.ReadingStatus
+import app.homelibrary.data.db.RestrictionFlag
+import app.homelibrary.data.auth.AuthMode
+import app.homelibrary.data.auth.AuthSession
+import app.homelibrary.data.auth.AuthStore
+import app.homelibrary.data.repo.LibraryRepository
+import app.homelibrary.ui.scan.IsbnCameraPreview
+import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
+import java.io.File
+
+/** Экраны поиска книги, черновика, карточки книги, автора и серии. */
+
+/** Ищет книгу по камере, ISBN или ссылке Читай-города. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ScanScreen(vm: LibraryViewModel, onDraft: () -> Unit) {
+    val context = LocalContext.current
+    var manual by remember { mutableStateOf("") }
+    var chitaiLink by remember { mutableStateOf("") }
+    var hasCamera by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        hasCamera = granted
+    }
+    val message by vm.lookupMessage.collectAsStateWithLifecycle()
+    val busy by vm.lookupInProgress.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { if (!hasCamera) launcher.launch(Manifest.permission.CAMERA) }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Box(
+            Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (hasCamera) {
+                IsbnCameraPreview(Modifier.fillMaxSize()) { isbn ->
+                    vm.lookupIsbn(isbn) { ok -> if (ok) onDraft() }
+                }
+            } else {
+                Text("Разрешите камеру или введите ISBN либо ссылку")
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (busy) Text("Ищем книгу…")
+        message?.let { Text(it) }
+        OutlinedTextField(manual, { manual = it }, modifier = Modifier.fillMaxWidth(), label = { Text("ISBN вручную") })
+        Button(
+            onClick = { vm.lookupIsbn(manual) { ok -> if (ok) onDraft() } },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            enabled = manual.isNotBlank() && !busy,
+        ) { Text("Найти по ISBN") }
+        OutlinedTextField(
+            chitaiLink,
+            { chitaiLink = it },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            label = { Text("Ссылка из Читай-города") },
+        )
+        Button(
+            onClick = { vm.lookupIsbn(chitaiLink) { ok -> if (ok) onDraft() } },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            enabled = chitaiLink.isNotBlank() && !busy,
+        ) { Text("Найти по ссылке") }
+    }
+}
+
+/** Показывает поле карточки товара, которое нельзя править. */
+@Composable
+private fun CatalogLine(label: String, value: String) {
+    if (value.isBlank()) return
+    Text("$label: $value", style = MaterialTheme.typography.bodySmall)
+}
+
+/** Показывает черновик карточки книги перед сохранением. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DraftScreen(
+    vm: LibraryViewModel,
+    onSavedShelf: (Long?) -> Unit,
+    onSavedWish: () -> Unit,
+) {
+    val draft by vm.draft.collectAsStateWithLifecycle()
+    val message by vm.lookupMessage.collectAsStateWithLifecycle()
+    val locations by vm.locations.collectAsStateWithLifecycle()
+    val current = draft
+    if (current == null) {
+        Column(Modifier.padding(16.dp)) { Text("Черновик не найден") }
+        return
+    }
+    var title by remember(current.isbn) { mutableStateOf(current.title) }
+    var authors by remember(current.isbn) { mutableStateOf(current.authors.joinToString(", ")) }
+    var translators by remember(current.isbn) { mutableStateOf(current.translators.joinToString(", ")) }
+    var publisher by remember(current.isbn) { mutableStateOf(current.publisher.orEmpty()) }
+    var year by remember(current.isbn) { mutableStateOf(current.year?.toString().orEmpty()) }
+    var pages by remember(current.isbn) { mutableStateOf(current.pageCount?.toString().orEmpty()) }
+    var language by remember(current.isbn) { mutableStateOf(current.languageCode.orEmpty()) }
+    var series by remember(current.isbn) { mutableStateOf(current.seriesName.orEmpty()) }
+    var location by remember { mutableStateOf("") }
+    var extraWorks by remember { mutableStateOf("") }
+    var genre by remember { mutableStateOf("") }
+    var ageRating by remember(current.isbn) { mutableStateOf(current.ageRating.orEmpty()) }
+    var flags by remember { mutableStateOf(RestrictionFlag.parse(current.restrictionFlags)) }
+    var restrictionNote by remember { mutableStateOf("") }
+    var toWishlist by remember { mutableStateOf(false) }
+    var reviewed by remember { mutableStateOf(false) }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Cover(current.coverUrl, title, Modifier.size(108.dp, 156.dp))
+            Column {
+                Text(
+                    if (current.isbn.isBlank()) "ISBN не указан" else "ISBN ${current.isbn}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(title.ifBlank { "Без названия" }, style = MaterialTheme.typography.titleLarge)
+                Text(authors)
+            }
+        }
+        message?.let { Text(it) }
+        OutlinedTextField(title, { title = it }, label = { Text("Название на полке") }, modifier = Modifier.fillMaxWidth())
+        CatalogLine("Название", current.title)
+        CatalogLine("Авторы", authors)
+        CatalogLine("Переводчик", translators)
+        CatalogLine("Издательство", publisher)
+        CatalogLine("Год", year)
+        CatalogLine("Страниц", pages)
+        CatalogLine("Язык", language)
+        CatalogLine("Серия", series)
+        LocationMenu(location, locations) { location = it }
+        Text("Возрастная маркировка, 436-ФЗ")
+        Text(ageRating.ifBlank { "Нет данных издательства" })
+        Text("Ограничения по законодательству РФ")
+        if (flags.isEmpty()) {
+            Text("Нет данных издательства")
+        } else {
+            flags.forEach { code -> Text(RestrictionFlag.label(code)) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !toWishlist, onClick = { toWishlist = false }, label = { Text("На полку") })
+            FilterChip(selected = toWishlist, onClick = { toWishlist = true }, label = { Text("Хочу купить") })
+        }
+        FilterChip(selected = reviewed, onClick = { reviewed = !reviewed }, label = { Text("Карточка проверена") })
+        Button(
+            onClick = {
+                vm.saveDraft(toWishlist, title, authors, translators, publisher, year, pages, language, series, location, extraWorks, genre, ageRating, flags, restrictionNote) { id ->
+                    if (toWishlist) onSavedWish() else onSavedShelf(id)
+                }
+            },
+            enabled = reviewed && (title.isNotBlank() || current.isbn.isNotBlank()),
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Сохранить") }
+    }
+}
+
+/** Показывает карточку книги, чтение, выдачу и произведения. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun BookScreen(
+    vm: LibraryViewModel,
+    bookId: Long,
+    onLend: () -> Unit,
+    onAuthor: (Long) -> Unit,
+    onSeries: (Long) -> Unit,
+    onBook: (Long) -> Unit,
+) {
+    val details by vm.selectedBook.collectAsStateWithLifecycle()
+    val lent by vm.lentItems.collectAsStateWithLifecycle()
+    val locations by vm.locations.collectAsStateWithLifecycle()
+    LaunchedEffect(bookId, lent) { vm.openBook(bookId) }
+    val book = details
+    if (book == null || book.book.id != bookId) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Загрузка…") }
+        return
+    }
+    val holder = lent.firstOrNull { it.book.id == bookId }
+    val uriHandler = LocalUriHandler.current
+    var shelfTitle by remember(book.book.id, book.book.title) { mutableStateOf(book.book.title) }
+    var location by remember(book.book.id, book.book.location) { mutableStateOf(book.book.location.orEmpty()) }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Cover(book.book.coverUri, book.book.title, Modifier.size(108.dp, 156.dp))
+            Column {
+                Text(book.book.title, style = MaterialTheme.typography.titleLarge)
+                book.authors.forEach { author ->
+                    Text(
+                        author.name,
+                        modifier = Modifier.clickable { onAuthor(author.id) },
+                        color = MaterialTheme.colorScheme.primary,
+                        textDecoration = TextDecoration.Underline,
+                    )
+                }
+                if (book.translators.isNotBlank()) Text("Перевод: ${book.translators}")
+                Text(
+                    listOfNotNull(book.publisher, book.book.year?.toString(), book.book.isbn, book.book.ageRating).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                book.publisherUrl?.let { url ->
+                    Text(
+                        url,
+                        modifier = Modifier.clickable { uriHandler.openUri(url) },
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Text(holder?.let { "Сейчас у ${it.person.name}" } ?: "Дома", color = MaterialTheme.colorScheme.secondary)
+                book.book.location?.let { Text("Место на полке: $it", style = MaterialTheme.typography.bodySmall) }
+            }
+        }
+        if (book.book.catalogPending) {
+            Text("Карточка загрузится, когда появится сеть", style = MaterialTheme.typography.bodySmall)
+        }
+        OutlinedTextField(shelfTitle, { shelfTitle = it }, label = { Text("Название на полке") }, modifier = Modifier.fillMaxWidth())
+        LocationMenu(location, locations) { location = it }
+        Button(
+            onClick = { vm.updateShelfFields(bookId, shelfTitle, location) },
+            enabled = shelfTitle.isNotBlank(),
+        ) { Text("Сохранить") }
+        book.book.ageRating?.let { Text("Возраст: $it", style = MaterialTheme.typography.bodySmall) }
+        RestrictionFlag.parse(book.book.restrictionFlags).forEach { code ->
+            Text(RestrictionFlag.label(code), style = MaterialTheme.typography.bodySmall)
+        }
+        book.book.restrictionNote?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(book.readingLabel, fontWeight = FontWeight.Medium)
+            if (book.multiVolume) {
+                StatusButtons { vm.setVolumeStatus(bookId, it) }
+            } else if (!book.anthology) {
+                book.works.firstOrNull()?.let { work ->
+                    StatusButtons { vm.setWorkStatus(bookId, work.workId, it) }
+                }
+            }
+        }
+        Text("Произведения", fontWeight = FontWeight.Medium)
+        book.works.forEach { work ->
+            WorkBlock(
+                work = work,
+                showReading = book.anthology,
+                onAuthor = onAuthor,
+                onStatus = { vm.setWorkStatus(bookId, work.workId, it) },
+                onRate = { criterionId, score -> vm.setRating(bookId, work.workId, criterionId, score) },
+                onImpression = { vm.addImpression(bookId, work.workId, it) },
+                onEditImpression = { id, text -> vm.updateImpression(bookId, id, text) },
+                onDeleteImpression = { vm.deleteImpression(bookId, it) },
+                onQuote = { text, page -> vm.addQuote(bookId, work.workId, text, page) },
+                onEditQuote = { id, text, page -> vm.updateQuote(bookId, id, text, page) },
+                onDeleteQuote = { vm.deleteQuote(bookId, it) },
+            )
+        }
+        if (holder == null) {
+            Button(onClick = onLend, modifier = Modifier.fillMaxWidth()) { Text("Отдать") }
+        } else {
+            Button(onClick = { vm.giveBack(bookId) }, modifier = Modifier.fillMaxWidth()) { Text("Вернули") }
+        }
+        book.seriesId?.let { seriesId ->
+            Column(
+                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp)).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    book.series ?: "Серия",
+                    modifier = Modifier.clickable { onSeries(seriesId) },
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Medium,
+                    textDecoration = TextDecoration.Underline,
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(book.seriesBooks, key = { it.id }) { item ->
+                        Column(
+                            Modifier.width(88.dp).clickable { onBook(item.id) },
+                        ) {
+                            Cover(item.coverUri, item.title, Modifier.fillMaxWidth().aspectRatio(0.68f))
+                            Spacer(Modifier.height(4.dp))
+                            Text(item.title, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Показывает одно произведение, оценки, впечатления и цитаты. */
+@Composable
+internal fun WorkBlock(
+    work: WorkUi,
+    showReading: Boolean,
+    onAuthor: (Long) -> Unit,
+    onStatus: (String) -> Unit,
+    onRate: (Long, Int) -> Unit,
+    onImpression: (String) -> Unit,
+    onEditImpression: (Long, String) -> Unit,
+    onDeleteImpression: (Long) -> Unit,
+    onQuote: (String, String) -> Unit,
+    onEditQuote: (Long, String, String) -> Unit,
+    onDeleteQuote: (Long) -> Unit,
+) {
+    var impression by remember(work.workId) { mutableStateOf("") }
+    var quote by remember(work.workId) { mutableStateOf("") }
+    var quotePage by remember(work.workId) { mutableStateOf("") }
+    var editingImpressionId by remember(work.workId) { mutableStateOf<Long?>(null) }
+    var editingQuoteId by remember(work.workId) { mutableStateOf<Long?>(null) }
+    var editingDiary by remember(work.workId) { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(work.title, fontWeight = FontWeight.Medium)
+        work.authors.forEach { author ->
+            Text(
+                author.name,
+                modifier = Modifier.clickable { onAuthor(author.id) },
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Text(
+            listOfNotNull(
+                work.pageCount?.let { "$it стр." },
+                work.languageCode,
+                work.genres.joinToString().ifBlank { null },
+                work.volumeNumber?.let { "том $it" },
+            ).joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        work.annotation?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        if (showReading) {
+            Text(work.statusLabel, style = MaterialTheme.typography.bodySmall)
+            StatusButtons(onStatus)
+        }
+        if (work.status == ReadingStatus.READ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Оценки", fontWeight = FontWeight.Medium)
+                IconButton(onClick = { editingDiary = !editingDiary }) {
+                    Icon(Icons.Outlined.Edit, contentDescription = "Изменить впечатления")
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                work.ratings.forEach { rating ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(rating.name, modifier = Modifier.width(96.dp))
+                        (1..5).forEach { score ->
+                            Icon(
+                                imageVector = if ((rating.score ?: 0) >= score) RatingIcons.filled(rating.icon) else RatingIcons.outlined(rating.icon),
+                                contentDescription = "$score",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clickable { onRate(rating.criterionId, score) }
+                                    .padding(2.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            Text("Впечатления", fontWeight = FontWeight.Medium)
+            work.impressions.forEach { item ->
+                if (editingDiary && editingImpressionId == item.id) {
+                    OutlinedTextField(impression, { impression = it }, label = { Text("Впечатление") }, modifier = Modifier.fillMaxWidth())
+                    Row {
+                        TextButton(onClick = {
+                            if (impression.isNotBlank()) onEditImpression(item.id, impression)
+                            editingImpressionId = null
+                            impression = ""
+                        }) { Text("Сохранить") }
+                        TextButton(onClick = { editingImpressionId = null; impression = "" }) { Text("Отмена") }
+                    }
+                } else {
+                    Text(
+                        item.text,
+                        modifier = if (editingDiary) Modifier.clickable { editingImpressionId = item.id; impression = item.text } else Modifier,
+                    )
+                    if (editingDiary) {
+                        TextButton(onClick = { onDeleteImpression(item.id) }) { Text("Удалить") }
+                    }
+                }
+                item.previews.forEach { preview ->
+                    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)).padding(8.dp)) {
+                        Text(preview.title, fontWeight = FontWeight.Medium)
+                        if (preview.description.isNotBlank()) Text(preview.description, style = MaterialTheme.typography.bodySmall)
+                        Text(preview.url, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            if (editingDiary && editingImpressionId == null) {
+                OutlinedTextField(impression, { impression = it }, label = { Text("Впечатление или ссылка") }, modifier = Modifier.fillMaxWidth())
+                OutlinedButton(onClick = {
+                    if (impression.isNotBlank()) {
+                        onImpression(impression)
+                        impression = ""
+                    }
+                }) { Text("Сохранить впечатление") }
+            }
+            Text("Цитаты", fontWeight = FontWeight.Medium)
+            work.quotes.forEach { quoteItem ->
+                if (editingDiary && editingQuoteId == quoteItem.id) {
+                    OutlinedTextField(quote, { quote = it }, label = { Text("Цитата") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(quotePage, { quotePage = it }, label = { Text("Страница") }, modifier = Modifier.fillMaxWidth())
+                    Row {
+                        TextButton(onClick = {
+                            if (quote.isNotBlank()) onEditQuote(quoteItem.id, quote, quotePage)
+                            editingQuoteId = null
+                            quote = ""
+                            quotePage = ""
+                        }) { Text("Сохранить") }
+                        TextButton(onClick = { editingQuoteId = null; quote = ""; quotePage = "" }) { Text("Отмена") }
+                    }
+                } else {
+                    Text(
+                        "«${quoteItem.text}»" + (quoteItem.page?.let { " · стр. $it" } ?: ""),
+                        modifier = if (editingDiary) {
+                            Modifier.clickable {
+                                editingQuoteId = quoteItem.id
+                                quote = quoteItem.text
+                                quotePage = quoteItem.page?.toString().orEmpty()
+                            }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    if (editingDiary) {
+                        TextButton(onClick = { onDeleteQuote(quoteItem.id) }) { Text("Удалить") }
+                    }
+                }
+            }
+            if (editingDiary && editingQuoteId == null) {
+                OutlinedTextField(quote, { quote = it }, label = { Text("Цитата") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(quotePage, { quotePage = it }, label = { Text("Страница") }, modifier = Modifier.fillMaxWidth())
+                OutlinedButton(onClick = {
+                    if (quote.isNotBlank()) {
+                        onQuote(quote, quotePage)
+                        quote = ""
+                        quotePage = ""
+                    }
+                }) { Text("Добавить цитату") }
+            }
+        }
+    }
+}
+
+/** Показывает автора, биографию и его книги на полке. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AuthorScreen(vm: LibraryViewModel, authorId: Long, onBook: (Long) -> Unit) {
+    val authorUi by vm.selectedAuthor.collectAsStateWithLifecycle()
+    LaunchedEffect(authorId) { vm.openAuthor(authorId) }
+    val current = authorUi
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (current == null) {
+            Text("Загрузка…")
+            return
+        }
+        current.author.photoUri?.let { photo ->
+            Cover(photo, displayName(current.author), Modifier.size(96.dp))
+        }
+        current.author.countryCode?.let { Text("Страна: $it") }
+        current.author.languageCode?.let { Text("Язык: $it") }
+        if (current.loadingBio) Text("Загружаем сведения об авторе…")
+        Text(current.author.bio ?: "Биография пока не найдена. Можно дополнить позже.")
+        current.author.sourceUrl?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        Text("Книги на полке", fontWeight = FontWeight.Medium)
+        current.books.forEach { book ->
+            Text(book.title, modifier = Modifier.clickable { onBook(book.id) }, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+/** Показывает книги выбранной серии. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SeriesScreen(vm: LibraryViewModel, seriesId: Long, onBook: (Long) -> Unit) {
+    val seriesUi by vm.selectedSeries.collectAsStateWithLifecycle()
+    LaunchedEffect(seriesId) { vm.openSeries(seriesId) }
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        seriesUi?.books?.forEach { book ->
+            Text(book.title, modifier = Modifier.clickable { onBook(book.id) }, color = MaterialTheme.colorScheme.primary)
+        } ?: Text("Загрузка…")
+    }
+}

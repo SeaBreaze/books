@@ -21,10 +21,12 @@ class AuthorLookupRepository(
         .readTimeout(20, TimeUnit.SECONDS)
         .build(),
 ) {
+    /** Ищет сведения во внешнем источнике. */
     suspend fun lookup(displayName: String): AuthorRemoteInfo? = withContext(Dispatchers.IO) {
         lookupChitai(displayName) ?: lookupMif(displayName)
     }
 
+    /** Ищет автора на сайте Читай-города. */
     private fun lookupChitai(name: String): AuthorRemoteInfo? {
         return runCatching {
             val encoded = URLEncoder.encode(name, "UTF-8")
@@ -38,6 +40,7 @@ class AuthorLookupRepository(
         }.getOrNull()
     }
 
+    /** Ищет автора или книгу на сайте МИФ. */
     private fun lookupMif(name: String): AuthorRemoteInfo? {
         return runCatching {
             val encoded = URLEncoder.encode(name, "UTF-8")
@@ -51,6 +54,7 @@ class AuthorLookupRepository(
         }.getOrNull()
     }
 
+    /** Достаёт адрес страницы автора из ответа поиска. */
     private fun extractAuthorSlug(json: JSONObject?): String? {
         if (json == null) return null
         val data = json.optJSONArray("data") ?: json.optJSONArray("items") ?: return null
@@ -70,6 +74,7 @@ class AuthorLookupRepository(
         return null
     }
 
+    /** Достаёт ссылку на фото автора из HTML. */
     private fun extractPhoto(html: String): String? {
         val og = Regex(
             """<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']""",
@@ -82,6 +87,7 @@ class AuthorLookupRepository(
         return (og ?: twitter)?.takeIf { it.startsWith("http") }
     }
 
+    /** Достаёт биографию автора из HTML. */
     private fun extractBio(html: String): String? {
         val og = Regex(
             """<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["']""",
@@ -97,6 +103,7 @@ class AuthorLookupRepository(
         return text.takeIf { it.length > 40 }?.take(2000)
     }
 
+    /** Убирает HTML-теги из текста. */
     private fun stripTags(value: String): String {
         return value
             .replace(Regex("<[^>]+>"), " ")
@@ -107,11 +114,13 @@ class AuthorLookupRepository(
             .trim()
     }
 
+    /** Скачивает JSON по адресу. */
     private fun getJson(url: String): JSONObject? {
         val body = getText(url) ?: return null
         return runCatching { JSONObject(body) }.getOrNull()
     }
 
+    /** Скачивает текст страницы по адресу. */
     private fun getText(url: String): String? {
         val request = Request.Builder()
             .url(url)

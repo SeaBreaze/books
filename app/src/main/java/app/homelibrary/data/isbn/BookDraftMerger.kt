@@ -1,6 +1,7 @@
 package app.homelibrary.data.isbn
 
 object BookDraftMerger {
+    /** Объединяет черновик книги с данными издательства. */
     fun merge(base: BookDraft?, publisher: BookDraft?): BookDraft? {
         if (base == null) return publisher
         if (publisher == null) return base
@@ -17,14 +18,17 @@ object BookDraftMerger {
             seriesName = publisher.seriesName ?: base.seriesName,
             annotation = longer(publisher.annotation, base.annotation),
             ageRating = publisher.ageRating ?: base.ageRating,
+            restrictionFlags = publisher.restrictionFlags ?: base.restrictionFlags,
             source = listOf(base.source, publisher.source).filter { it.isNotBlank() }.distinct().joinToString("+"),
         )
     }
 
+    /** Выбирает непустое предпочтительное значение. */
     private fun pick(preferred: String, fallback: String): String {
         return preferred.ifBlank { fallback }
     }
 
+    /** Выбирает более длинный непустой текст. */
     private fun longer(preferred: String?, fallback: String?): String? {
         val first = preferred?.trim().orEmpty()
         val second = fallback?.trim().orEmpty()
